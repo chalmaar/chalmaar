@@ -9,10 +9,11 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 const FALLBACK_CONFIG = {
   title: '777 VEGAS NIGHT',
   date: '2026-12-12',
-  time: '8:00 PM Onwards',
+  time: '6:00 PM Onwards',
   venue: 'TERRA, Chhatrapati Sambhajinagar',
   description:
     'The Vegas vibe is calling. 777 — a casino-inspired themed party: chips, tables, headline DJ set. Early bird passes, limited availability. Full cover on every tier.',
+  DISCLAIMER ⚠️: 'Vegas Night is a casino-inspired themed party organized purely for entertainment and fun. No real casino, gambling, betting, or money-playing activities are involved. Come, enjoy the music, vibes, and unforgettable.',
   phone1: '9545915160',
   phone2: '8767942663',
   prices: {
