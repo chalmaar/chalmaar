@@ -1,30 +1,46 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 
-const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC']
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 
-// ─── Fallback config (used while fetching from server, or if fetch fails) ────
+// ─── Fallback config (shown while fetching /api/event, or if fetch fails) ────
+// SECURITY: display only — the server recomputes prices on /api/book.
 const FALLBACK_CONFIG = {
-  active: true,
-  title: 'DIWALI PARTY — Featuring Sudhanshu & Maryana',
-  date: '2026-11-07',
-  time: '5:00 PM Onwards',
+  title: 'VEGAS NIGHT',
+  date: '2026-12-31',
+  time: '8:00 PM Onwards',
   venue: 'TERRA Plates and Pour, Near Prozone Mall, Chh. Sambhajinagar',
-  description: 'The biggest Diwali night in Chh. Sambhajinagar. Sudhanshu & Maryana headlining a high-energy set at TERRA. Pass tiers for every kind of night-owl — female, male, couple, and exclusive standing / seating tables.',
+  description:
+    'The house always wins. A full Vegas-style casino night — chips, tables, and a headline DJ set. Limited passes, three tiers only.',
   phone1: '9923973380',
   prices: {
+    'Couple Pass': 1999,
+    'Male Pass': 1799,
     'Female Pass': 999,
-    'Male Pass': 2499,
-    'Couple Pass': 2999,
-    'Standing Table': 20000,
-    'Seating Table': 30000,
   } as Record<string, number>,
-  upiId: '9359248812@ybl',
+  upiId: '9923973380-2@ybl',
   upiPayeeName: 'CSN Signature Events',
+  posterUrl: '',
 }
 
-function inr(n: number) { return '₹' + Number(n).toLocaleString('en-IN') }
+interface EventConfig {
+  title: string
+  date: string
+  time: string
+  venue: string
+  description: string
+  phone1: string
+  phone2?: string | null
+  prices: Record<string, number>
+  upiId: string
+  upiPayeeName: string
+  posterUrl: string
+}
+
+function inr(n: number) {
+  return '₹' + Number(n).toLocaleString('en-IN')
+}
 
 type StatusKind = 'error' | 'success' | 'info'
 
@@ -34,10 +50,9 @@ export default function Home() {
   const [isTablet, setIsTablet] = useState(false)
 
   // ─── Event config (fetched from /api/event — server-side source of truth) ──
-  // SECURITY: prices + UPI ID come from the server, not hardcoded in client.
-  // A user can change these values in their browser, but the /api/book endpoint
-  // ignores any client-sent amount and uses the SERVER-SIDE prices for validation.
-  const [EVENT, setEVENT] = useState(FALLBACK_CONFIG)
+  const [EVENT, setEVENT] = useState<EventConfig>(FALLBACK_CONFIG)
+  const [eventClosed, setEventClosed] = useState(false)
+  const [posterFailed, setPosterFailed] = useState(false)
 
   useEffect(() => {
     const update = () => {
@@ -49,21 +64,37 @@ export default function Home() {
     return () => window.removeEventListener('resize', update)
   }, [])
 
-  // Fetch event config from server on mount
   useEffect(() => {
     fetch('/api/event')
-      .then(r => r.json())
-      .then(j => {
+      .then((r) => r.json())
+      .then((j) => {
         if (j.ok && j.event) {
-          setEVENT(j.event)
+          const e = j.event
+          setEVENT({
+            title: e.title,
+            date: e.date,
+            time: e.time,
+            venue: e.venue,
+            description: e.description,
+            phone1: e.phone1,
+            phone2: e.phone2,
+            prices: e.prices || {},
+            upiId: e.upiId,
+            upiPayeeName: e.upiPayeeName,
+            posterUrl: e.posterUrl || '',
+          })
+          setEventClosed(false)
+        } else if (j.ok && j.event === null) {
+          // No active event — admin closed it (/eventclose)
+          setEventClosed(true)
         }
       })
       .catch(() => {
-        // Keep fallback config if fetch fails
+        /* keep fallback config */
       })
   }, [])
 
-  // ─── Booking form state (drawer is always open now — no toggle) ────────────
+  // ─── Booking form state ────────────────────────────────────────────────────
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [tier, setTier] = useState('')
@@ -72,45 +103,17 @@ export default function Home() {
   const [statusHtml, setStatusHtml] = useState('')
   const [statusKind, setStatusKind] = useState<StatusKind>('info')
   const [submitting, setSubmitting] = useState(false)
-
-  const qrCanvasRef = useRef<HTMLCanvasElement>(null)
+  const [showQr, setShowQr] = useState(false)
 
   // ─── Quantity stepper (no manual typing — prevents manipulation) ────────────
-  const incQty = () => setQty(q => Math.min(10, q + 1))
-  const decQty = () => setQty(q => Math.max(1, q - 1))
+  const incQty = () => setQty((q) => Math.min(10, q + 1))
+  const decQty = () => setQty((q) => Math.max(1, q - 1))
 
-  // ─── Poster carousel state ─────────────────────────────────────────────────
-  const POSTERS = [
-    { src: '/posters/poster-1-group.jpeg',        alt: 'Diwali Party — Group flyer' },
-    { src: '/posters/poster-2-maryana.jpeg',      alt: 'Diwali Party — Featuring Maryana' },
-    { src: '/posters/poster-3-sudhanshu.jpeg',    alt: 'Diwali Party — Featuring Sudhanshu' },
-    { src: '/posters/poster-4-passes-live.jpeg',  alt: 'Diwali Party — Passes Live' },
-    { src: '/posters/poster-5-pass-rates.jpeg',   alt: 'Diwali Party — Pass Rates' },
-    { src: '/posters/poster-6-table-rates.jpeg',  alt: 'Diwali Party — Table Rates' },
-  ]
-  const [posterIdx, setPosterIdx] = useState(0)
-  const prevPoster = () => setPosterIdx(i => (i - 1 + POSTERS.length) % POSTERS.length)
-  const nextPoster = () => setPosterIdx(i => (i + 1) % POSTERS.length)
-  // Auto-advance every 4.5s
-  useEffect(() => {
-    const t = setInterval(() => setPosterIdx(i => (i + 1) % POSTERS.length), 4500)
-    return () => clearInterval(t)
-  }, [POSTERS.length])
-
-  // ─── Derived: total + UPI URI ──────────────────────────────────────────────
-  // Uses EVENT.prices (fetched from server) instead of hardcoded PASS_PRICES.
-  const price = tier ? EVENT.prices[tier] : 0
+  // ─── Derived: total ────────────────────────────────────────────────────────
+  const price = tier ? EVENT.prices[tier] || 0 : 0
   const total = price * qty
-  // NOTE: upiUri is NOT precomputed as a variable — it's constructed inside
-  // the Pay button's onClick handler at click time, so it never appears in
-  // the page source or DOM. See STEP 03 below.
+  const tiers = Object.keys(EVENT.prices)
 
-  // ─── Calendar helpers (calendar removed — date shown in event details card) ─
-  // The Sheet's Event_Config tab returns the date as a verbose Date.toString()
-  // string (e.g. "Sat Nov 07 2026 00:00:00 GMT+0530 (India Standard Time)")
-  // because Google Sheets auto-converts "2026-11-07" cells to Date objects.
-  // new Date(EVENT.date) handles both verbose + ISO formats correctly.
-  // (Don't append "T00:00:00" — that breaks the verbose format.)
   const eventDate = new Date(EVENT.date)
 
   // ─── Form submission ───────────────────────────────────────────────────────
@@ -119,8 +122,19 @@ export default function Home() {
     setStatusKind(kind)
   }
 
+  const handlePayClick = () => {
+    // UPI deep link is constructed HERE at click time — it never appears in
+    // the page source or DOM before the user chooses to pay. The amount is
+    // still re-validated server-side on /api/book.
+    const upiUri =
+      `upi://pay?pa=${encodeURIComponent(EVENT.upiId)}` +
+      `&pn=${encodeURIComponent(EVENT.upiPayeeName)}` +
+      `&am=${total}&cu=INR`
+    window.location.href = upiUri
+    setShowQr(true)
+  }
+
   const handleSubmit = async () => {
-    // ─── Client-side pre-validation (for UX — server re-validates everything) ──
     if (name.trim().length < 2) return showStatus('⚠️ Enter name (min 2 letters, max 15).', 'error')
     if (!/^[A-Za-z\s]{2,15}$/.test(name.trim())) return showStatus('⚠️ Name must be letters only (2–15 chars).', 'error')
     if (!/^[6-9]\d{9}$/.test(phone.trim())) return showStatus('⚠️ Invalid WhatsApp (10-digit, starts 6-9).', 'error')
@@ -131,10 +145,6 @@ export default function Home() {
     setSubmitting(true)
     showStatus('Submitting booking…', 'info')
 
-    // ─── Submit to server — server is source of truth for price + UPI ID ──────
-    // SECURITY: We do NOT send an amount field. The server computes
-    // expectedAmount = SERVER_PRICES[tier] * quantity using its own price map.
-    // A user cannot tamper with the amount by editing the request.
     try {
       const res = await fetch('/api/book', {
         method: 'POST',
@@ -155,26 +165,28 @@ export default function Home() {
           `✅ Booking ${j.bookingId} • ${inr(j.expectedAmount)} locked. ${j.message}`,
           'success'
         )
-        // Reset form
-        setName(''); setPhone(''); setTier(''); setQty(1); setUtr('')
+        setName('')
+        setPhone('')
+        setTier('')
+        setQty(1)
+        setUtr('')
+        setShowQr(false)
       } else {
-        // Map server error codes to user-friendly messages
         const errorMap: Record<string, string> = {
-          'MISSING_FIELDS': '⚠️ Please fill all fields.',
-          'INVALID_NAME': '⚠️ Name must be letters only (2–15 chars).',
-          'INVALID_PHONE': '⚠️ Invalid WhatsApp number.',
-          'INVALID_TIER': '⚠️ Select a valid pass tier.',
-          'INVALID_QUANTITY': '⚠️ Quantity must be 1–10.',
-          'INVALID_UTR': '⚠️ UTR must be exactly 12 digits.',
-          'UTR_ALREADY_USED': '🚫 This UTR was already used. If this is a mistake, contact us on WhatsApp.',
-          'PRICE_COMPUTE_FAILED': '⚠️ Could not compute price. Try again.',
-          'SERVER_ERROR': '⚠️ Server error. Please retry or contact us.',
-          'SHEETS_NOT_CONFIGURED': '⚠️ Booking backend not configured. Contact us.',
-          'INVALID_JSON': '⚠️ Invalid request. Please retry.',
+          MISSING_FIELDS: '⚠️ Please fill all fields.',
+          INVALID_NAME: '⚠️ Name must be letters only (2–15 chars).',
+          INVALID_PHONE: '⚠️ Invalid WhatsApp number.',
+          INVALID_TIER_OR_EVENT_CLOSED: '🚫 Bookings are closed for this event.',
+          INVALID_QUANTITY: '⚠️ Quantity must be 1–10.',
+          INVALID_UTR: '⚠️ UTR must be exactly 12 digits.',
+          UTR_ALREADY_USED: '🚫 This UTR was already used. If this is a mistake, contact us on WhatsApp.',
+          SERVER_ERROR: '⚠️ Server error. Please retry or contact us.',
+          SUPABASE_NOT_CONFIGURED: '⚠️ Booking backend not configured. Contact us.',
+          INVALID_JSON: '⚠️ Invalid request. Please retry.',
         }
         showStatus(errorMap[j.error] || `⚠️ ${j.error}`, 'error')
       }
-    } catch (err) {
+    } catch {
       showStatus('⚠️ Network error. Check your connection and retry.', 'error')
     } finally {
       setSubmitting(false)
@@ -192,45 +204,50 @@ export default function Home() {
     info: '#121212',
   }
 
+  // ─── Closed event state ────────────────────────────────────────────────────
+  if (eventClosed) {
+    return (
+      <div className="bg-pattern" style={{ minHeight: '100vh', color: '#FFFBEA', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center' }}>
+        <style>{globalCss}</style>
+        <div className="font-display" style={{ fontSize: '42px', textTransform: 'uppercase', color: '#c9a84c' }}>
+          House Closed
+        </div>
+        <div style={{ marginTop: '12px', fontSize: '15px', color: 'rgba(255,251,234,0.75)', maxWidth: '420px', lineHeight: 1.6 }}>
+          There&apos;s no live event right now. Follow{' '}
+          <a href="https://www.instagram.com/csnsignaturevents/" target="_blank" rel="noopener noreferrer" style={{ color: '#75FF9C', fontWeight: 600 }}>
+            @csnsignaturevents
+          </a>{' '}
+          for the next one.
+        </div>
+        <a href={`https://wa.me/91${EVENT.phone1}`} style={{ ...phonePillStyle, marginTop: '20px' }}>
+          📞 WhatsApp us
+        </a>
+      </div>
+    )
+  }
+
   return (
     <div className="bg-pattern" style={{
       width: '100vw',
-      /* Desktop: lock to 100vh with no scroll.
-         Mobile: minHeight 100vh so short pages fill screen,
-                 but content can grow taller and body scrolls naturally. */
       height: isDesktop ? '100vh' : 'auto',
       minHeight: '100vh',
       overflow: isDesktop ? 'hidden' : 'visible',
-      color: '#FFFBEA', position: 'relative',
+      color: '#FFFBEA',
+      position: 'relative',
     }}>
       <style>{globalCss}</style>
 
       {/* Floating decorative shapes in background (hidden on mobile) */}
       {isDesktop && (
         <>
-          <div className="float-shape" style={{
-            position: 'absolute', top: '15%', right: '8%', fontSize: '28px', zIndex: 0,
-            color: '#FF7145', animationDelay: '0s', opacity: 0.7,
-          }}>✦</div>
-          <div className="float-shape" style={{
-            position: 'absolute', bottom: '20%', left: '32%', fontSize: '22px', zIndex: 0,
-            color: '#75FF9C', animationDelay: '1.5s', opacity: 0.6,
-          }}>★</div>
-          <div className="float-shape" style={{
-            position: 'absolute', top: '60%', right: '42%', fontSize: '18px', zIndex: 0,
-            color: '#FF7575', animationDelay: '3s', opacity: 0.6,
-          }}>✦</div>
-          <div className="float-shape" style={{
-            position: 'absolute', bottom: '10%', right: '15%', fontSize: '24px', zIndex: 0,
-            color: '#FFFBEA', animationDelay: '2s', opacity: 0.5,
-          }}>★</div>
+          <div className="float-shape" style={{ position: 'absolute', top: '15%', right: '8%', fontSize: '28px', zIndex: 0, color: '#c9a84c', animationDelay: '0s', opacity: 0.7 }}>♦</div>
+          <div className="float-shape" style={{ position: 'absolute', bottom: '20%', left: '32%', fontSize: '22px', zIndex: 0, color: '#75FF9C', animationDelay: '1.5s', opacity: 0.6 }}>♠</div>
+          <div className="float-shape" style={{ position: 'absolute', top: '60%', right: '42%', fontSize: '18px', zIndex: 0, color: '#FF7575', animationDelay: '3s', opacity: 0.6 }}>♥</div>
+          <div className="float-shape" style={{ position: 'absolute', bottom: '10%', right: '15%', fontSize: '24px', zIndex: 0, color: '#c9a84c', animationDelay: '2s', opacity: 0.5 }}>♣</div>
         </>
       )}
 
-      {/* ═══ TOP BAR (tonemaki-style: dark with cream pills) ═══
-          Inner padding matches main's 16px so navbar edges align with poster/cards.
-          Brand tag + nav buttons adapt to viewport: full text on desktop,
-          compact on mobile. */}
+      {/* ═══ TOP BAR — dual branding: organizer + event ═══ */}
       <header style={{
         borderBottom: '1px solid rgba(255, 251, 234, 0.12)',
         background: 'rgba(20, 20, 20, 0.85)',
@@ -255,22 +272,16 @@ export default function Home() {
           {isTablet ? '[ CSN SIGNATURE — Chh. Sambhajinagar ® ]' : '[ CSN SIGNATURE ® ]'}
         </a>
         <nav style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-          <a href="/" style={{ ...navBtnStyle('#FFFBEA'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}>
-            {isTablet ? 'Upcoming' : 'Home'}
-          </a>
           <a href="https://www.instagram.com/csnsignaturevents/" target="_blank" rel="noopener noreferrer" style={{ ...navBtnStyle('#75FF9C'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}>
-            {isTablet ? 'Completed ↗' : 'Past ↗'}
+            {isTablet ? 'Instagram ↗' : 'IG ↗'}
           </a>
-          <a href="#booking" style={{ ...navBtnStyle('#FF7145'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}>
-            {isTablet ? 'Book ★' : 'Book ★'}
+          <a href="#booking" style={{ ...navBtnStyle('#c9a84c'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}>
+            Book ♦
           </a>
         </nav>
       </header>
 
-      {/* ═══ MAIN GRID ═══
-          Desktop (≥1024px): 2-col layout, poster left + form right
-          Mobile/Tablet (<1024px): single column, natural vertical scroll,
-                                    poster gets fixed aspect ratio so it's fully visible */}
+      {/* ═══ MAIN GRID ═══ */}
       <main style={{
         display: 'grid',
         gridTemplateColumns: isDesktop ? '3fr 9fr' : '1fr',
@@ -278,39 +289,32 @@ export default function Home() {
         padding: '16px',
         height: isDesktop ? 'calc(100vh - 56px)' : 'auto',
         minHeight: isDesktop ? undefined : 'calc(100vh - 56px)',
-        overflow: isDesktop ? 'hidden' : 'visible',
+        overflow: isDesktop ? 'auto' : 'visible',
       }}>
-        {/* ═══ LEFT: POSTER CAROUSEL (real flyers) ═══ */}
+        {/* ═══ LEFT: POSTER ═══ */}
         <section style={{
           display: 'flex', flexDirection: 'column', gap: '8px',
           minHeight: 0,
-          /* Desktop: cap poster height to viewport, center vertically.
-             Mobile: natural flow, aspect-ratio handles sizing. */
           justifyContent: isDesktop ? 'center' : undefined,
           height: isDesktop ? undefined : 'auto',
         }}>
           <div style={{
             position: 'relative',
-            /* Use the poster's natural 4:5 portrait ratio on ALL viewports
-               so the image is never cropped (always fully visible). */
             aspectRatio: '4 / 5',
             width: '100%',
-            /* Desktop: cap height so the 4:5 poster fits in the viewport
-               without forcing the page to scroll. */
             maxHeight: isDesktop ? 'calc(100vh - 88px)' : undefined,
-            /* Center horizontally inside the narrow left column. */
             margin: '0 auto',
           }}>
-            {/* Layer 1 — mint offset frame (behind, tonemaki-style) */}
+            {/* Mint offset frame (behind) */}
             <div style={{
               position: 'absolute', inset: 0,
-              border: '1px solid rgba(117, 255, 156, 0.6)',
-              background: '#75FF9C',
+              border: '1px solid rgba(201, 168, 76, 0.6)',
+              background: '#c9a84c',
               borderRadius: '24px',
               transform: 'translate(8px, 8px)',
               zIndex: 0,
             }} />
-            {/* Layer 2 — orange offset frame (middle) */}
+            {/* Orange offset frame (middle) */}
             <div style={{
               position: 'absolute', inset: 0,
               border: '1px solid rgba(255, 113, 69, 0.6)',
@@ -319,124 +323,73 @@ export default function Home() {
               transform: 'translate(4px, 4px)',
               zIndex: 1,
             }} />
-            {/* Layer 3 — main poster carousel (front, cream with soft shadow) */}
+            {/* Main poster (front) */}
             <div style={{
               position: 'relative', height: '100%', minHeight: 0,
               border: '1px solid rgba(255, 251, 234, 0.2)',
               borderRadius: '24px',
               boxShadow: '0 24px 48px -12px rgba(0, 0, 0, 0.5)',
-              background: '#FFFBEA',
+              background: '#141414',
               overflow: 'hidden',
               zIndex: 2,
             }}>
-              {/* Slides — contain (never crop) so the full flyer is always visible */}
-              {POSTERS.map((p, i) => (
+              {EVENT.posterUrl && !posterFailed ? (
                 <img
-                  key={i}
-                  src={p.src}
-                  alt={p.alt}
+                  src={EVENT.posterUrl}
+                  alt={`${EVENT.title} poster`}
+                  onError={() => setPosterFailed(true)}
                   style={{
                     position: 'absolute', inset: 0,
                     width: '100%', height: '100%',
                     objectFit: 'contain',
-                    opacity: i === posterIdx ? 1 : 0,
-                    transition: 'opacity 0.5s ease',
-                    zIndex: i === posterIdx ? 2 : 1,
                   }}
                 />
-              ))}
+              ) : (
+                <div style={{
+                  position: 'absolute', inset: 0,
+                  display: 'flex', flexDirection: 'column',
+                  alignItems: 'center', justifyContent: 'center',
+                  gap: '10px', padding: '20px',
+                  background: 'linear-gradient(160deg, #1a1a2e 0%, #0f0f1e 55%, #2d1b3d 100%)',
+                  textAlign: 'center',
+                }}>
+                  <div style={{ fontSize: '44px' }}>♦</div>
+                  <div className="font-display" style={{ fontSize: '38px', textTransform: 'uppercase', color: '#c9a84c', lineHeight: 1.05 }}>
+                    {EVENT.title}
+                  </div>
+                  <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: 'rgba(255,251,234,0.8)', marginTop: '6px' }}>
+                    {EVENT.date} · {EVENT.time}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'rgba(255,251,234,0.6)', marginTop: '4px' }}>
+                    {EVENT.venue}
+                  </div>
+                </div>
+              )}
 
-              {/* Prev / Next buttons (tonemaki pill style) */}
-              <button
-                type="button"
-                onClick={prevPoster}
-                aria-label="Previous poster"
-                style={{
-                  position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)',
-                  zIndex: 10, width: '36px', height: '36px',
-                  border: '1px solid rgba(255, 251, 234, 0.3)',
-                  borderRadius: '999px',
-                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)',
-                  background: 'rgba(20, 20, 20, 0.85)',
-                  backdropFilter: 'blur(8px)',
-                  color: '#FFFBEA',
-                  fontFamily: '"Anton", sans-serif', fontSize: '20px', lineHeight: 1,
-                  cursor: 'pointer', padding: 0,
-                }}
-              >‹</button>
-              <button
-                type="button"
-                onClick={nextPoster}
-                aria-label="Next poster"
-                style={{
-                  position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)',
-                  zIndex: 10, width: '36px', height: '36px',
-                  border: '1px solid rgba(255, 251, 234, 0.3)',
-                  borderRadius: '999px',
-                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)',
-                  background: 'rgba(20, 20, 20, 0.85)',
-                  backdropFilter: 'blur(8px)',
-                  color: '#FFFBEA',
-                  fontFamily: '"Anton", sans-serif', fontSize: '20px', lineHeight: 1,
-                  cursor: 'pointer', padding: 0,
-                }}
-              >›</button>
-
-              {/* Dot indicators (tonemaki pill container) */}
-              <div style={{
-                position: 'absolute', bottom: '12px', left: '50%', transform: 'translateX(-50%)',
-                zIndex: 10, display: 'flex', gap: '6px',
-                padding: '6px 10px',
-                background: 'rgba(20, 20, 20, 0.85)',
-                backdropFilter: 'blur(8px)',
-                borderRadius: '999px',
-                border: '1px solid rgba(255, 251, 234, 0.15)',
-              }}>
-                {POSTERS.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setPosterIdx(i)}
-                    aria-label={`Go to poster ${i + 1}`}
-                    style={{
-                      width: '8px', height: '8px', padding: 0,
-                      border: 'none',
-                      borderRadius: '999px',
-                      background: i === posterIdx ? '#FF7145' : 'rgba(255, 251, 234, 0.4)',
-                      cursor: 'pointer',
-                      transition: 'background 0.2s ease',
-                    }}
-                  />
-                ))}
-              </div>
-
-              {/* Slide counter badge (cream pill on dark glass) */}
-              <div style={{
+              {/* LIVE badge */}
+              <div className="pulse-glow-amber" style={{
                 position: 'absolute', top: '12px', left: '12px',
                 zIndex: 10,
-                background: 'rgba(20, 20, 20, 0.85)',
-                backdropFilter: 'blur(8px)',
-                color: '#FFFBEA',
-                padding: '4px 10px',
+                background: '#75FF9C',
+                color: '#141414',
+                padding: '5px 12px',
                 borderRadius: '999px',
-                border: '1px solid rgba(255, 251, 234, 0.15)',
-                fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 600,
+                border: '1px solid #141414',
+                fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 700,
               }}>
-                {posterIdx + 1} / {POSTERS.length}
+                ♦ PASSES LIVE
               </div>
             </div>
           </div>
         </section>
 
-        {/* ═══ RIGHT: EVENT DETAILS + BOOKING FORM (always open) ═══ */}
+        {/* ═══ RIGHT: EVENT DETAILS + BOOKING FORM ═══ */}
         <section style={{
           display: 'flex', flexDirection: 'column', gap: '12px',
           minHeight: 0,
-          /* Desktop: scroll inside right column if content overflows.
-             Mobile: let body scroll naturally, no inner scroll. */
           overflow: isDesktop ? 'auto' : 'visible',
         }}>
-          {/* Event details card — cream with soft shadow + rounded (tonemaki) */}
+          {/* Event details card */}
           <div style={{
             border: '1px solid rgba(255, 251, 234, 0.15)',
             borderRadius: '24px',
@@ -488,10 +441,13 @@ export default function Home() {
             </div>
             <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               <a href={`tel:+91${EVENT.phone1}`} style={{ ...phonePillStyle, fontSize: '11px', padding: '4px 10px' }}>{EVENT.phone1}</a>
+              {EVENT.phone2 ? (
+                <a href={`tel:+91${EVENT.phone2}`} style={{ ...phonePillStyle, fontSize: '11px', padding: '4px 10px' }}>{EVENT.phone2}</a>
+              ) : null}
             </div>
           </div>
 
-          {/* Booking form — tonemaki-style orange panel + cream inner card */}
+          {/* Booking form — orange panel + cream inner card */}
           <div id="booking" style={{
             border: '1px solid #FF7145',
             borderRadius: '24px',
@@ -499,282 +455,205 @@ export default function Home() {
             padding: '20px 24px',
             background: 'linear-gradient(135deg, #FF7145 0%, #FF9269 100%)',
             color: '#141414',
-            flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
+            display: 'flex', flexDirection: 'column',
           }}>
             <div className="font-display" style={{ fontSize: '22px', textTransform: 'uppercase', marginBottom: '12px', letterSpacing: '0.5px', color: '#141414' }}>
-              BOOK YOUR PASS
+              Book Your Pass ♦
             </div>
 
             <div style={{
               background: 'linear-gradient(135deg, #FFFBEA 0%, #FFF9F0 100%)',
-              border: '1px solid rgba(20, 20, 20, 0.08)',
               borderRadius: '16px',
-              padding: '18px',
-              display: 'flex', flexDirection: 'column', gap: '14px',
-              overflow: isDesktop ? 'auto' : 'visible',
-              flex: isDesktop ? 1 : undefined,
-              minHeight: 0,
-              color: '#141414',
+              border: '1px solid rgba(20, 20, 20, 0.08)',
+              padding: '16px',
+              display: 'flex', flexDirection: 'column', gap: '12px',
             }}>
               {/* STEP 01 — Guest details */}
               <div>
-                <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', color: '#666', marginBottom: '6px', letterSpacing: '0.5px' }}>
-                  [ 01 — YOUR DETAILS ]
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div style={stepLabelStyle}>01 · GUEST DETAILS</div>
+                <div style={{ display: 'grid', gridTemplateColumns: isTablet ? '1fr 1fr' : '1fr', gap: '8px', marginTop: '6px' }}>
                   <input
                     className="nb-input"
-                    value={name}
-                    onChange={e => setName(e.target.value.replace(/[^A-Za-z\s]/g, '').slice(0, 15))}
-                    type="text"
-                    inputMode="text"
-                    maxLength={15}
-                    placeholder="Name * (max 15 letters)"
                     style={inputStyle}
+                    placeholder="Full name (letters only)"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={15}
+                    autoComplete="name"
                   />
                   <input
                     className="nb-input"
+                    style={inputStyle}
+                    placeholder="WhatsApp number (10 digits)"
                     value={phone}
-                    onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    type="tel"
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
                     inputMode="numeric"
                     maxLength={10}
-                    placeholder="WhatsApp 10-digit *"
-                    style={inputStyle}
+                    autoComplete="tel"
                   />
                 </div>
               </div>
 
-              {/* STEP 02 — Tier + Qty (stepper buttons, no manual typing) */}
+              {/* STEP 02 — Tier + quantity */}
               <div>
-                <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', color: '#666', marginBottom: '6px', letterSpacing: '0.5px' }}>
-                  [ 02 — TIER & QUANTITY ]
+                <div style={stepLabelStyle}>02 · PASS TIER</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px', marginTop: '6px' }}>
+                  {tiers.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setTier(t)}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '12px',
+                        border: tier === t ? '2px solid #141414' : '1px solid #DAD6C8',
+                        background: tier === t ? '#c9a84c' : '#FFFBEA',
+                        boxShadow: tier === t ? '0 6px 16px rgba(20,20,20,0.2)' : 'none',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        transition: 'transform 0.12s ease, background 0.12s ease',
+                      }}
+                    >
+                      <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 700, color: '#575757', letterSpacing: '0.5px' }}>
+                        {t.toUpperCase()}
+                      </div>
+                      <div className="font-display" style={{ fontSize: '20px', marginTop: '2px' }}>
+                        {inr(EVENT.prices[t])}
+                      </div>
+                    </button>
+                  ))}
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '10px', alignItems: 'center' }}>
-                  <select className="nb-input" value={tier} onChange={e => setTier(e.target.value)} style={inputStyle}>
-                    <option value="" disabled>— select tier —</option>
-                    <option value="Female Pass">Female — ₹999</option>
-                    <option value="Male Pass">Male — ₹2,499</option>
-                    <option value="Couple Pass">Couple — ₹2,999</option>
-                    <option value="Standing Table">Standing — ₹20,000</option>
-                    <option value="Seating Table">Seating — ₹30,000</option>
-                  </select>
-                  {/* Quantity stepper — rounded pill with +/- buttons */}
-                  <div style={{
-                    display: 'flex', alignItems: 'center', gap: '10px',
-                    border: '1px solid #DAD6C8',
-                    background: '#FFFBEA',
-                    borderRadius: '999px',
-                    padding: '4px 6px',
-                  }}>
-                    <button
-                      type="button"
-                      onClick={decQty}
-                      disabled={qty <= 1}
-                      aria-label="Decrease quantity"
-                      style={{
-                        width: '34px', height: '34px',
-                        border: 'none',
-                        borderRadius: '999px',
-                        background: qty <= 1 ? '#DAD6C8' : '#141414',
-                        color: '#FFFBEA',
-                        fontFamily: '"Anton", sans-serif', fontSize: '20px',
-                        cursor: qty <= 1 ? 'not-allowed' : 'pointer',
-                        padding: 0, lineHeight: 1,
-                        transition: 'background 0.15s ease',
-                      }}
-                    >−</button>
-                    <span className="font-display" style={{ fontSize: '22px', minWidth: '28px', textAlign: 'center', color: '#141414' }}>
-                      {qty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={incQty}
-                      disabled={qty >= 10}
-                      aria-label="Increase quantity"
-                      style={{
-                        width: '34px', height: '34px',
-                        border: 'none',
-                        borderRadius: '999px',
-                        background: qty >= 10 ? '#DAD6C8' : '#75FF9C',
-                        color: '#141414',
-                        fontFamily: '"Anton", sans-serif', fontSize: '20px',
-                        cursor: qty >= 10 ? 'not-allowed' : 'pointer',
-                        padding: 0, lineHeight: 1,
-                        transition: 'background 0.15s ease',
-                      }}
-                    >+</button>
+
+                {/* Quantity stepper */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px' }}>
+                  <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 700, color: '#575757', letterSpacing: '0.5px' }}>
+                    QTY
                   </div>
-                </div>
-                <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '9px', color: '#888', marginTop: '4px' }}>
-                  [ min 1 • max 10 — use + / − buttons ]
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0px', border: '1px solid #DAD6C8', borderRadius: '12px', overflow: 'hidden', background: '#FFFBEA' }}>
+                    <button type="button" onClick={decQty} disabled={qty <= 1} style={stepperBtnStyle}>
+                      −
+                    </button>
+                    <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 700, fontSize: '15px', minWidth: '36px', textAlign: 'center' }}>
+                      {qty}
+                    </div>
+                    <button type="button" onClick={incQty} disabled={qty >= 10} style={stepperBtnStyle}>
+                      +
+                    </button>
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#575757', fontFamily: '"IBM Plex Mono", monospace' }}>
+                    MAX 10
+                  </div>
                 </div>
               </div>
 
-              {/* STEP 03 — PAY via UPI (no QR, no visible link)
-                  SECURITY:
-                  - No QR code (removed — was a visible representation of the UPI link)
-                  - No <a href> (link was visible in DOM href attribute)
-                  - Button onClick constructs the upi:// URI at CLICK TIME inside JS,
-                    so it never appears in the page source or DOM inspector
-                  - The server still computes expectedAmount itself (see /api/book)
-                  - Admin verifies the actual received amount matches expectedAmount
-                    before approving the pass
-              */}
+              {/* STEP 03 — Pay */}
               <div>
-                <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', color: '#666', marginBottom: '8px', letterSpacing: '0.5px' }}>
-                  [ 03 — PAY VIA UPI ]
-                </div>
-                <div style={{
-                  display: 'flex', flexDirection: 'column', gap: '10px',
-                  padding: '14px',
-                  border: '1px solid #DAD6C8',
-                  borderRadius: '14px',
-                  background: '#FFFBEA',
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', color: '#575757' }}>
-                        AMOUNT TO PAY
-                      </div>
-                      <div className="font-display" style={{ fontSize: '32px', lineHeight: 1, color: '#141414', marginTop: '2px' }}>
-                        {total > 0 ? inr(total) : '₹0'}
-                      </div>
+                <div style={stepLabelStyle}>03 · PAY VIA UPI</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '6px', flexWrap: 'wrap' }}>
+                  <div style={{
+                    flex: 1, minWidth: '150px',
+                    border: '1px dashed #DAD6C8',
+                    borderRadius: '12px',
+                    padding: '8px 14px',
+                    background: '#FFFBEA',
+                  }}>
+                    <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', color: '#888', letterSpacing: '0.5px' }}>TOTAL</div>
+                    <div className="font-display" style={{ fontSize: '28px', lineHeight: 1.1 }}>
+                      {inr(total)}
                     </div>
-                    <div style={{
-                      padding: '6px 12px',
-                      borderRadius: '999px',
-                      background: total > 0 ? '#75FF9C' : '#DAD6C8',
-                      fontFamily: '"IBM Plex Mono", monospace',
-                      fontSize: '10px', fontWeight: 700, color: '#141414',
-                    }}>
-                      {total > 0 ? '✓ READY' : 'SELECT TIER'}
+                    <div style={{ fontSize: '11px', color: '#575757', fontFamily: '"IBM Plex Mono", monospace' }}>
+                      {tier ? `${tier} × ${qty}` : 'select a tier'}
                     </div>
                   </div>
-
-                  {/* Pay button — onClick constructs the UPI URI at click time.
-                      The URI is NEVER in the DOM's href attribute or page source. */}
                   <button
                     type="button"
-                    onClick={() => {
-                      if (total === 0) return
-                      // Construct the UPI deep link ONLY at click time.
-                      // This prevents the link from being visible in the page source
-                      // or inspectable via DOM inspector before the user clicks.
-                      const uri = `upi://pay?pa=${EVENT.upiId}&am=${total}&cu=INR`
-                      window.location.href = uri
-                    }}
-                    disabled={total === 0}
+                    onClick={handlePayClick}
+                    disabled={!tier || total <= 0}
+                    className={tier && total > 0 ? 'breathe' : undefined}
                     style={{
-                      width: '100%',
-                      padding: '14px 20px',
-                      border: 'none',
-                      borderRadius: '999px',
-                      background: total === 0 ? '#DAD6C8' : 'linear-gradient(135deg, #75FF9C 0%, #5FE080 100%)',
-                      color: '#141414',
-                      fontFamily: '"Anton", sans-serif',
-                      fontSize: '16px', letterSpacing: '0.5px', textTransform: 'uppercase',
-                      cursor: total === 0 ? 'not-allowed' : 'pointer',
-                      boxShadow: total === 0 ? 'none' : '0 8px 20px rgba(117, 255, 156, 0.4)',
-                      transition: 'transform 0.15s ease',
+                      ...payBtnStyle,
+                      opacity: !tier || total <= 0 ? 0.55 : 1,
+                      cursor: !tier || total <= 0 ? 'not-allowed' : 'pointer',
                     }}
                   >
-                    ★ Pay {total > 0 ? inr(total) : ''} via UPI App →
+                    PAY {tier ? inr(total) : ''} ↗
                   </button>
+                </div>
 
-                  {/* Desktop hint — on mobile the button opens UPI app directly.
-                      On desktop it opens the default handler (which may not work). */}
-                  {!isTablet && (
-                    <div style={{
-                      padding: '8px 12px',
-                      borderRadius: '10px',
-                      background: 'rgba(255, 113, 69, 0.1)',
-                      border: '1px solid rgba(255, 113, 69, 0.3)',
-                      fontFamily: '"IBM Plex Mono", monospace',
-                      fontSize: '10px', color: '#575757', lineHeight: 1.5,
-                    }}>
-                      📱 <strong>Tip:</strong> For fastest booking, open this page on your phone —
-                      the Pay button opens your UPI app (GPay / PhonePe / Paytm) directly with the exact amount pre-filled.
+                {/* UPI QR (server-generated — same payee/amount as the button) */}
+                {(showQr || isDesktop) && tier && total > 0 && (
+                  <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <img
+                      src={`/api/qr?pa=${encodeURIComponent(EVENT.upiId)}&am=${total}`}
+                      alt="UPI payment QR"
+                      width={120}
+                      height={120}
+                      style={{ borderRadius: '12px', border: '1px solid #DAD6C8', flexShrink: 0 }}
+                    />
+                    <div style={{ fontSize: '12px', color: '#575757', lineHeight: 1.55 }}>
+                      Scan with any UPI app (GPay / PhonePe / Paytm),<br />
+                      then paste the <b>12-digit UTR</b> from your payment receipt below.
                     </div>
-                  )}
-
-                  {total > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '16px', borderRadius: '12px', background: '#FFF', border: '1px solid rgba(20,20,20,0.1)' }}>
-                      <div style={{ fontFamily: 'monospace', fontSize: '10px', color: '#666' }}>
-                        [ OR SCAN THIS QR CODE WITH YOUR UPI APP ]
-                      </div>
-                      <img src={'/api/qr?pa=' + EVENT.upiId + '&am=' + total} alt="UPI QR Code" style={{ width: '200px', height: '200px', borderRadius: '8px' }} />
-                      <a href={'/api/qr?pa=' + EVENT.upiId + '&am=' + total} download={'csn-' + (tier ? tier.replace(/\s+/g, '-').toLowerCase() : 'pass') + '-qr.png'} style={{ fontFamily: 'monospace', fontSize: '10px', color: '#FF7145', textDecoration: 'underline' }}>
-                        Download QR Code
-                      </a>
-                    </div>
-                  )}
-
-                  <div style={{
-                    fontFamily: '"IBM Plex Mono", monospace',
-                    fontSize: '10px', color: '#888', lineHeight: 1.5, textAlign: 'center',
-                  }}>
-                    After paying, copy the <strong>12-digit UTR / UPI Reference No.</strong> from your
-                    payment confirmation screen and enter it below.
                   </div>
-                </div>
+                )}
               </div>
 
-              {/* STEP 04 — UTR Reference Number */}
+              {/* STEP 04 — UTR + submit */}
               <div>
-                <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', color: '#666', marginBottom: '6px', letterSpacing: '0.5px' }}>
-                  [ 04 — UTR REFERENCE NUMBER ]
-                </div>
-                <input
-                  className="nb-input"
-                  value={utr}
-                  onChange={e => setUtr(e.target.value.replace(/\D/g, '').slice(0, 12))}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={12}
-                  placeholder="Enter 12-digit UTR / UPI Reference No. *"
-                  style={{ ...inputStyle, fontFamily: '"IBM Plex Mono", monospace', letterSpacing: '1px' }}
-                />
-                <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '9px', color: '#888', marginTop: '4px' }}>
-                  [ Find UTR in your UPI app’s payment success screen — 12 digits only ]
+                <div style={stepLabelStyle}>04 · CONFIRM WITH UTR</div>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '6px', flexDirection: isTablet ? 'row' : 'column' }}>
+                  <input
+                    className="nb-input"
+                    style={{ ...inputStyle, flex: 1 }}
+                    placeholder="UTR — 12 digits from your UPI receipt"
+                    value={utr}
+                    onChange={(e) => setUtr(e.target.value.replace(/\D/g, ''))}
+                    inputMode="numeric"
+                    maxLength={12}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={submitting}
+                    style={{
+                      ...submitBtnStyle,
+                      opacity: submitting ? 0.6 : 1,
+                      cursor: submitting ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {submitting ? 'SUBMITTING…' : 'SUBMIT BOOKING ✓'}
+                  </button>
                 </div>
               </div>
 
-              <button
-                onClick={handleSubmit}
-                disabled={submitting}
-                className="font-display breathe"
-                style={{
-                  width: '100%', fontSize: '18px', textTransform: 'uppercase',
-                  padding: '14px 20px',
-                  border: 'none',
-                  borderRadius: '999px',
-                  boxShadow: '0 12px 24px -6px rgba(20, 20, 20, 0.5)',
-                  background: 'linear-gradient(135deg, #141414 0%, #2a2a2a 100%)',
-                  color: '#FFFBEA',
-                  cursor: submitting ? 'not-allowed' : 'pointer',
-                  letterSpacing: '0.5px',
-                }}
-              >
-                {submitting ? 'SUBMITTING…' : '★ CONFIRM BOOKING'}
-              </button>
-
+              {/* Status message */}
               {statusHtml && (
                 <div style={{
-                  padding: '14px 16px',
-                  border: '1px solid rgba(20, 20, 20, 0.15)',
+                  background: statusBg[statusKind],
+                  color: statusFg[statusKind],
+                  border: '1px solid rgba(20,20,20,0.15)',
                   borderRadius: '12px',
-                  fontFamily: '"IBM Plex Mono", monospace', fontSize: '13px', lineHeight: 1.5,
-                  background: statusBg[statusKind], color: statusFg[statusKind],
+                  padding: '10px 14px',
+                  fontSize: '13px',
+                  lineHeight: 1.5,
+                  wordBreak: 'break-word',
                 }}>
                   {statusHtml}
                 </div>
               )}
-
-              <p style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', color: '#888', lineHeight: 1.4, margin: 0 }}>
-                [ Non-refundable. Carry photo ID. Pass sent on WhatsApp after admin validates. ]
-              </p>
             </div>
+          </div>
+
+          {/* Footer strip */}
+          <div style={{
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            flexWrap: 'wrap', gap: '8px',
+            fontFamily: '"IBM Plex Mono", monospace',
+            fontSize: '10px', color: 'rgba(255, 251, 234, 0.5)',
+            padding: '0 4px',
+          }}>
+            <span>© CSN SIGNATURE EVENTS · CHH. SAMBHAJINAGAR</span>
+            <span>UPI VERIFIED · PASSES ON WHATSAPP</span>
           </div>
         </section>
       </main>
@@ -782,7 +661,7 @@ export default function Home() {
   )
 }
 
-// ─── Shared styles (tonemaki-inspired: thin borders, soft shadows, rounded) ──
+// ─── Shared styles (tonemaki-inspired + Vegas gold accent) ────────────────────
 const navBtnStyle = (bg: string): React.CSSProperties => ({
   fontFamily: '"IBM Plex Mono", monospace',
   fontSize: '10px',
@@ -810,6 +689,52 @@ const inputStyle: React.CSSProperties = {
   outline: 'none',
 }
 
+const stepLabelStyle: React.CSSProperties = {
+  fontFamily: '"IBM Plex Mono", monospace',
+  fontSize: '10px',
+  fontWeight: 700,
+  color: '#888',
+  letterSpacing: '0.8px',
+}
+
+const stepperBtnStyle: React.CSSProperties = {
+  width: '38px',
+  height: '38px',
+  border: 'none',
+  background: '#141414',
+  color: '#FFFBEA',
+  fontSize: '18px',
+  fontFamily: '"IBM Plex Mono", monospace',
+  cursor: 'pointer',
+}
+
+const payBtnStyle: React.CSSProperties = {
+  flex: 1,
+  minWidth: '150px',
+  padding: '12px 16px',
+  border: '2px solid #141414',
+  borderRadius: '12px',
+  background: '#141414',
+  color: '#c9a84c',
+  fontFamily: '"Anton", sans-serif',
+  fontSize: '17px',
+  letterSpacing: '0.5px',
+  boxShadow: '0 6px 16px rgba(20,20,20,0.25)',
+}
+
+const submitBtnStyle: React.CSSProperties = {
+  padding: '12px 16px',
+  border: '2px solid #141414',
+  borderRadius: '12px',
+  background: '#FF7145',
+  color: '#141414',
+  fontFamily: '"Anton", sans-serif',
+  fontSize: '16px',
+  letterSpacing: '0.5px',
+  boxShadow: '0 6px 16px rgba(255, 113, 69, 0.35)',
+  whiteSpace: 'nowrap',
+}
+
 const phonePillStyle: React.CSSProperties = {
   fontFamily: '"IBM Plex Mono", monospace',
   fontSize: '11px',
@@ -825,30 +750,18 @@ const phonePillStyle: React.CSSProperties = {
 }
 
 // ─── Global CSS injected via <style> tag ─────────────────────────────────────
-// Aesthetic: tonemaki-inspired — dark charcoal bg, cream cards, orange + mint
-// accents, thin borders, soft shadows, large rounded corners.
 const globalCss = `
-
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 
   .font-display { font-family: 'Anton', sans-serif; letter-spacing: 0.5px; }
 
-  /* ─── TONEMAKI PALETTE ───
-     #141414 dark charcoal (root bg)
-     #FFFBEA warm cream (card bg)
-     #FF7145 vermilion orange (primary accent)
-     #75FF9C neon mint (secondary accent)
-     #FF7575 coral (tertiary accent)
-     #DAD6C8 putty (subtle borders/text)
-  */
-
-  /* ─── Background: dark charcoal + soft warm blobs + dot pattern ─── */
+  /* ─── Palette: charcoal bg, cream cards, orange + mint + Vegas gold ─── */
   .bg-pattern {
     background-color: #141414;
     background-image:
       radial-gradient(circle at 15% 20%, rgba(255, 113, 69, 0.18) 0%, transparent 40%),
-      radial-gradient(circle at 85% 15%, rgba(117, 255, 156, 0.14) 0%, transparent 40%),
+      radial-gradient(circle at 85% 15%, rgba(201, 168, 76, 0.16) 0%, transparent 40%),
       radial-gradient(circle at 75% 85%, rgba(255, 117, 117, 0.12) 0%, transparent 40%),
       radial-gradient(circle at 10% 80%, rgba(255, 251, 234, 0.06) 0%, transparent 35%),
       radial-gradient(circle, rgba(255, 251, 234, 0.04) 1px, transparent 1px);
@@ -856,14 +769,6 @@ const globalCss = `
     color: #FFFBEA;
   }
 
-  /* ─── Floating sticker badges on hero ─── */
-  @keyframes float-badge {
-    0%, 100% { transform: translateY(0) rotate(var(--tilt, -12deg)); }
-    50%      { transform: translateY(-6px) rotate(var(--tilt, -12deg)); }
-  }
-  .float-badge { animation: float-badge 3s ease-in-out infinite; }
-
-  /* ─── Soft pulse glow (orange + mint variants) ─── */
   @keyframes pulse-glow-red {
     0%, 100% { box-shadow: 0 0 0 0 rgba(255, 113, 69, 0.55), 0 8px 24px rgba(255, 113, 69, 0.25); }
     50%      { box-shadow: 0 0 0 12px rgba(255, 113, 69, 0), 0 8px 24px rgba(255, 113, 69, 0.4); }
@@ -876,35 +781,18 @@ const globalCss = `
   }
   .pulse-glow-amber { animation: pulse-glow-amber 2s ease-out infinite; }
 
-  /* ─── Breathe animation for submit button ─── */
   @keyframes breathe {
     0%, 100% { transform: scale(1); }
     50%      { transform: scale(1.015); }
   }
   .breathe { animation: breathe 2.4s ease-in-out infinite; }
 
-  /* ─── Marquee strip ─── */
-  @keyframes marquee {
-    0%   { transform: translateX(0); }
-    100% { transform: translateX(-50%); }
-  }
-  .marquee-track {
-    display: inline-flex;
-    white-space: nowrap;
-    animation: marquee 22s linear infinite;
-  }
-
-  /* ─── Floating decorative shapes in background ─── */
   @keyframes float-shape {
     0%, 100% { transform: translateY(0) rotate(0deg); }
     50%      { transform: translateY(-14px) rotate(8deg); }
   }
-  .float-shape {
-    animation: float-shape 6s ease-in-out infinite;
-    pointer-events: none;
-  }
+  .float-shape { animation: float-shape 6s ease-in-out infinite; pointer-events: none; }
 
-  /* ─── Input focus glow (orange) ─── */
   .nb-input {
     transition: box-shadow 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
     border: 1px solid #DAD6C8;
@@ -915,6 +803,4 @@ const globalCss = `
     transform: translate(-1px, -1px);
     outline: none;
   }
-
-  /* ─── Tier card hover lift (unused now but kept for future) ─── */
 `

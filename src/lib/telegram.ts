@@ -56,7 +56,7 @@ function fileUrl(filePath: string): string {
 // ─── Types ─────────────────────────────────────────────────────────────────
 export interface InlineButton {
   text: string
-  callback_data: string
+  callback_data?: string
   url?: string
 }
 
@@ -258,19 +258,34 @@ export function approveRejectKeyboard(bookingId: string): { inline_keyboard: Inl
   }
 }
 
-export function whatsappShareKeyboard(phone: string, passUrl?: string): { inline_keyboard: InlineKeyboard } {
+export function whatsappShareKeyboard(
+  phone: string,
+  passUrl?: string
+): { inline_keyboard: InlineKeyboard } {
   // wa.me URL — pre-fills the guest's phone + a text message.
-  // If passUrl is empty (security-focused plan: no public pass URL), the
-  // message just tells the guest to expect / show the pass at the gate —
-  // the admin separately saves the pass photo from Telegram and attaches it
-  // to the WhatsApp chat manually.
+  // The admin forwards the pass photo from Telegram into the WhatsApp chat.
   const messageText = passUrl
     ? `Hi, here's your CSN Signature Events pass. Show this at the gate: ${passUrl}`
-    : `Hi, your CSN Signature Events pass is approved! Please show the attached pass image at the gate. See you at TERRA on 07 Nov 🎉`
+    : `Hi, your CSN Signature Events pass is approved! Please show the attached pass image at the gate. See you at the event 🎉`
   const text = encodeURIComponent(messageText)
   return {
     inline_keyboard: [
       [{ text: '📲 Send via WhatsApp →', url: `https://wa.me/91${phone}?text=${text}` }],
+    ],
+  }
+}
+
+/** Keyboard attached to the issued pass photo: WhatsApp share + Regenerate. */
+export function passKeyboard(
+  phone: string,
+  bookingId: string,
+  passUrl?: string
+): { inline_keyboard: InlineKeyboard } {
+  const kb = whatsappShareKeyboard(phone, passUrl)
+  return {
+    inline_keyboard: [
+      ...kb.inline_keyboard,
+      [{ text: '♻️ Regenerate', callback_data: `regenerate:${bookingId}` }],
     ],
   }
 }

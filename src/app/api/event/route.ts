@@ -1,21 +1,32 @@
-import { NextResponse } from "next/server";
-import { getPublicConfig } from "@/lib/event-config";
+import { NextResponse } from 'next/server'
+import { getActiveEvent, SupabaseNotConfiguredError } from '@/lib/db'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
 
 /**
  * GET /api/event
- * Returns the current event config (title, date, venue, prices, UPI ID).
- * The client uses this to render the page + build the UPI deep link.
+ * Returns the ACTIVE event (title, date, venue, prices, UPI ID, poster URL)
+ * or { ok: true, event: null } when no event is live.
  *
- * SECURITY: Prices + UPI ID come from server config, not client. A user
- * cannot change them in their browser — they can only fetch what the server
- * sends. If they tamper with the fetched values, the /api/book endpoint
- * still uses the SERVER-SIDE values for validation.
- *
- * Source: Sheet's Event_Config tab (admin can update via Telegram commands).
- * Fallback: static EVENT_CONFIG in src/lib/event-config.ts if Sheet is
- * unreachable. Cached for 60 seconds.
+ * SECURITY: prices + UPI ID come from the server's own event row. The client
+ * can never influence them, and /api/book recomputes the amount server-side.
  */
 export async function GET() {
-  const event = await getPublicConfig();
-  return NextResponse.json({ ok: true, event });
+  try {
+    const event = await getActiveEvent()
+    return NextResponse.json({ ok: true, event })
+  } catch (err) {
+    if (err instanceof SupabaseNotConfiguredError) {
+      return NextResponse.json(
+        { ok: false, error: 'SUPABASE_NOT_CONFIGURED', event: null },
+        { status: 503 }
+      )
+    }
+    console.error('[/api/event] error:', err)
+    return NextResponse.json(
+      { ok: false, error: 'SERVER_ERROR', event: null },
+      { status: 500 }
+    )
+  }
 }
