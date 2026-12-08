@@ -13,7 +13,7 @@ const FALLBACK_CONFIG = {
   venue: 'TERRA, Chhatrapati Sambhajinagar',
   description:
     'The Vegas vibe is calling. 777 — a casino-inspired themed party: chips, tables, headline DJ set. Early bird passes, limited availability. Full cover on every tier.',
-  DISCLAIMER ⚠️: 'Vegas Night is a casino-inspired themed party organized purely for entertainment and fun. No real casino, gambling, betting, or money-playing activities are involved. Come, enjoy the music, vibes, and unforgettable.',
+  disclaimer: 'Vegas Night is a casino-inspired themed party organized purely for entertainment and fun. No real casino, gambling, betting, or money-playing activities are involved. Come, enjoy the music, vibes, and unforgettable.',
   phone1: '9545915160',
   phone2: '8767942663',
   prices: {
@@ -24,6 +24,7 @@ const FALLBACK_CONFIG = {
   upiId: '9923973380-2@ybl',
   upiPayeeName: 'CSN Signature Events',
   posterUrl: '',
+  posterUrl2: '',
 }
 
 interface EventConfig {
@@ -32,12 +33,14 @@ interface EventConfig {
   time: string
   venue: string
   description: string
+  disclaimer?: string
   phone1: string
   phone2?: string | null
   prices: Record<string, number>
   upiId: string
   upiPayeeName: string
   posterUrl: string
+  posterUrl2?: string
 }
 
 function inr(n: number) {
@@ -55,6 +58,7 @@ export default function Home() {
   const [EVENT, setEVENT] = useState<EventConfig>(FALLBACK_CONFIG)
   const [eventClosed, setEventClosed] = useState(false)
   const [posterFailed, setPosterFailed] = useState(false)
+  const [poster2Failed, setPoster2Failed] = useState(false)
 
   useEffect(() => {
     const update = () => {
@@ -78,12 +82,14 @@ export default function Home() {
             time: e.time,
             venue: e.venue,
             description: e.description,
+            disclaimer: e.disclaimer || FALLBACK_CONFIG.disclaimer,
             phone1: e.phone1,
             phone2: e.phone2,
             prices: e.prices || {},
             upiId: e.upiId,
             upiPayeeName: e.upiPayeeName,
             posterUrl: e.posterUrl || '',
+            posterUrl2: e.posterUrl2 || '',
           })
           setEventClosed(false)
         } else if (j.ok && j.event === null) {
@@ -219,6 +225,9 @@ export default function Home() {
           <a href="https://www.instagram.com/csnsignaturevents/" target="_blank" rel="noopener noreferrer" style={{ color: '#75FF9C', fontWeight: 600 }}>
             @csnsignaturevents
           </a>{' '}
+          <a href="https://www.instagram.com/eliteevents777/" target="_blank" rel="noopener noreferrer" style={{ color: '#75FF9C', fontWeight: 600 }}>
+            @eliteevents777
+        </a>{' '}
           for the next one.
         </div>
         <a href={`https://wa.me/91${EVENT.phone1}`} style={{ ...phonePillStyle, marginTop: '20px' }}>
@@ -277,6 +286,14 @@ export default function Home() {
           <a href="https://www.instagram.com/csnsignaturevents/" target="_blank" rel="noopener noreferrer" style={{ ...navBtnStyle('#75FF9C'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}>
             {isTablet ? 'Instagram ↗' : 'IG ↗'}
           </a>
+          <a
+        href="https://www.instagram.com/eliteevents777/"
+  target="_blank"
+  rel="noopener noreferrer"
+  style={{ ...navBtnStyle('#FF7145'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}
+>
+  {isTablet ? '777 IG ↗' : '777 ↗'}
+</a>
           <a href="#booking" style={{ ...navBtnStyle('#c9a84c'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}>
             Book ♦
           </a>
@@ -295,17 +312,18 @@ export default function Home() {
       }}>
         {/* ═══ LEFT: POSTER ═══ */}
         <section style={{
-          display: 'flex', flexDirection: 'column', gap: '8px',
+          display: 'flex', flexDirection: 'column', gap: '16px',
           minHeight: 0,
-          justifyContent: isDesktop ? 'center' : undefined,
-          height: isDesktop ? undefined : 'auto',
+          overflowY: 'auto',
+          paddingRight: '4px',
+          paddingBottom: '16px',
         }}>
+          {/* POSTER 1 */}
           <div style={{
             position: 'relative',
             aspectRatio: '4 / 5',
             width: '100%',
-            maxHeight: isDesktop ? 'calc(100vh - 88px)' : undefined,
-            margin: '0 auto',
+            flexShrink: 0,
           }}>
             {/* Mint offset frame (behind) */}
             <div style={{
@@ -383,6 +401,70 @@ export default function Home() {
               </div>
             </div>
           </div>
+
+          {/* POSTER 2 */}
+          <div style={{
+            position: 'relative',
+            aspectRatio: '4 / 5',
+            width: '100%',
+            flexShrink: 0,
+          }}>
+            {/* Mint offset frame (behind) */}
+            <div style={{
+              position: 'absolute', inset: 0,
+              border: '1px solid rgba(201, 168, 76, 0.6)',
+              background: '#c9a84c',
+              borderRadius: '24px',
+              transform: 'translate(8px, 8px)',
+              zIndex: 0,
+            }} />
+            {/* Orange offset frame (middle) */}
+            <div style={{
+              position: 'absolute', inset: 0,
+              border: '1px solid rgba(255, 113, 69, 0.6)',
+              background: '#FF7145',
+              borderRadius: '24px',
+              transform: 'translate(4px, 4px)',
+              zIndex: 1,
+            }} />
+            {/* Main poster (front) */}
+            <div style={{
+              position: 'relative', height: '100%', minHeight: 0,
+              border: '1px solid rgba(255, 251, 234, 0.2)',
+              borderRadius: '24px',
+              boxShadow: '0 24px 48px -12px rgba(0, 0, 0, 0.5)',
+              background: '#141414',
+              overflow: 'hidden',
+              zIndex: 2,
+            }}>
+              {EVENT.posterUrl2 && !poster2Failed ? (
+                <img
+                  src={EVENT.posterUrl2}
+                  alt={`${EVENT.title} poster 2`}
+                  onError={() => setPoster2Failed(true)}
+                  style={{
+                    position: 'absolute', inset: 0,
+                    width: '100%', height: '100%',
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <div style={{
+                  position: 'absolute', inset: 0,
+                  display: 'flex', flexDirection: 'column',
+                  alignItems: 'center', justifyContent: 'center',
+                  gap: '10px', padding: '20px',
+                  background: 'linear-gradient(160deg, #1a1a2e 0%, #0f0f1e 55%, #2d1b3d 100%)',
+                  textAlign: 'center',
+                }}>
+                  <div style={{ fontSize: '44px' }}>♦</div>
+                  <div className="font-display" style={{ fontSize: '38px', textTransform: 'uppercase', color: '#c9a84c', lineHeight: 1.05 }}>
+                    {EVENT.title}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </section>
 
         {/* ═══ RIGHT: EVENT DETAILS + BOOKING FORM ═══ */}
@@ -427,6 +509,21 @@ export default function Home() {
                 </div>
               </div>
             </div>
+
+            {/* Disclaimer Added Here */}
+            <div style={{
+              fontSize: '11px',
+              color: '#8B3A1A',
+              background: 'rgba(255, 113, 69, 0.1)',
+              padding: '10px 12px',
+              borderRadius: '8px',
+              marginBottom: '16px',
+              border: '1px solid rgba(255, 113, 69, 0.3)',
+              lineHeight: 1.5
+            }}>
+              ⚠️ <strong>DISCLAIMER:</strong> {EVENT.disclaimer}
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '13px' }}>
               <div>
                 <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', color: '#888', letterSpacing: '0.5px' }}>WHEN</div>
