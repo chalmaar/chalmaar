@@ -1,37 +1,11 @@
 /**
  * ════════════════════════════════════════════════════════════════════════════
  *  src/app/api/telegram/route.ts
- *
- *  Telegram webhook — receives ALL bot updates:
- *
- *    1. callback_query → admin tapped a button:
- *         approve:<id>    — generate pass, mark APPROVED, send pass photo
- *         reject:<id>     — mark REJECTED, edit message
- *         regenerate:<id> — reissue the pass (new image + mark pass_issued_at)
- *
- *    2. message.text → admin command:
- *         /start, /help      — command list
- *         /status            — counts by status + approved revenue
- *         /eventclose        — set active=false on the latest event
- *         /eventopen         — set active=true on the latest event
- *                              (uses getLatestEvent — works even when the
- *                              event is closed; this was the bug fix)
- *         /regenerate <id>   — same as the regenerate button
- *
- *    3. message.photo → bouncer/admin sends a photo of a guest's QR pass:
- *         decode the QR → validate HMAC → check status → check in.
- *         Photos without a valid QR are ignored (no poster-upload flow —
- *         posters live in Supabase Storage now).
- *
- *  SECURITY:
- *    - Admin-only commands gated on chat_id == TELEGRAM_ADMIN_CHAT_ID.
- *    - Any chat may send a photo (gate-scan) — a valid signed QR is required.
- *    - If TELEGRAM_WEBHOOK_SECRET is set, Telegram must send it as the
- *      x-telegram-bot-api-secret-token header on every webhook call.
  * ════════════════════════════════════════════════════════════════════════════
  */
 
 import { NextResponse } from 'next/server'
+import { waitUntil } from '@vercel/functions' // 👈 NEW: Keeps Vercel alive
 import {
   sendMessage,
   sendPhoto,
@@ -85,16 +59,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'INVALID_JSON' }, { status: 400 })
   }
 
-  // Always return 200 quickly — Telegram times out at 60s but we want to ack
-  // button taps within 5s. Handle the update fire-and-forget style.
-  ;(async () => {
-    try {
-      await handleUpdate(update)
-    } catch (err) {
-      console.error('[/api/telegram] handler error:', err)
-    }
-  })()
+  // 1. Answer callback IMMEDIATELY to prevent Telegram timeout
+  if (update.callback_query) {
+    await answerCallbackQuery(update.callback_query.id).catch(() => {})
+  }
 
+  // 2. Use waitUntil so Vercel doesn't kill the server during image generation
+  waitUntil(
+    handleUpdate(update).catch((err) => {
+      console.error('[/api/telegram] handler error:', err)
+    })
+  )
+
+  // 3. Return 200 OK instantly
   return NextResponse.json({ ok: true })
 }
 
@@ -123,7 +100,6 @@ async function handleUpdate(update: TelegramUpdate) {
     await handlePhotoMessage(update.message)
     return
   }
-  // Unknown update type — ignore silently
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -131,8 +107,6 @@ async function handleUpdate(update: TelegramUpdate) {
 // ═══════════════════════════════════════════════════════════════════════════
 async function handleCallbackQuery(cq: NonNullable<TelegramUpdate['callback_query']>) {
   const { adminChatId } = getTelegramConfig()
-  // Acknowledge immediately — Telegram requires this within 5s
-  await answerCallbackQuery(cq.id).catch(() => {})
 
   // Only admin chat can trigger approve/reject/regenerate
   if (String(cq.from.id) !== String(adminChatId)) {
@@ -175,9 +149,6 @@ async function handleApprove(
     return
   }
 
-  // We need the event for the pass background — bookings are tied to an
-  // event, and the pass uses that event's poster. Look it up by event id
-  // via the latest/active event (single-event setup: same event).
   const event = await getActiveEvent()
   if (!event) {
     await sendMessage(adminChatId, '❌ No active event found — cannot generate a pass.')
@@ -185,7 +156,7 @@ async function handleApprove(
   }
 
   try {
-    // 1. Generate the pass image (signed QR on the event poster)
+    // 1. Generate the pass image
     const { buffer } = await generatePass({
       bookingId: booking.id,
       name: booking.name,
@@ -194,12 +165,11 @@ async function handleApprove(
       event,
     })
 
-    // 2. Update status + pass issued timestamp
+    // 2. Update status
     await updateBookingStatus(booking.id, 'APPROVED')
     await markPassIssued(booking.id)
 
-    // 3. Edit the original booking-notification message — swap
-    //    [Approve][Reject] for the approved caption (no buttons on the edit).
+    // 3. Edit the original message
     const inr = (n: number) => '₹' + n.toLocaleString('en-IN')
     const newCaption =
       `✅ <b>APPROVED</b>\n\n` +
@@ -217,7 +187,7 @@ async function handleApprove(
       )
     }
 
-    // 4. Send the pass image as a new message (admin forwards to guest)
+    // 4. Send the pass image
     const passUrl = buildPassUrl(booking.id)
     await sendPhoto(
       adminChatId,
@@ -267,7 +237,6 @@ async function handleReject(
   }
 }
 
-/** Reissue a pass for an APPROVED booking — new image, new timestamp. */
 async function handleRegenerate(
   bookingId: string,
   cq?: NonNullable<TelegramUpdate['callback_query']>
@@ -301,7 +270,6 @@ async function handleRegenerate(
     })
     await markPassIssued(booking.id)
 
-    // If triggered from a button, update the source message caption
     if (cq?.message?.message_id) {
       await editMessageCaption(
         cq.message.chat.id,
@@ -344,7 +312,6 @@ async function handleTextCommand(msg: NonNullable<TelegramUpdate['message']>) {
   const chatId = msg.chat.id
   const text = msg.text || ''
 
-  // All commands are admin-only
   if (String(chatId) !== String(adminChatId)) {
     await sendMessage(chatId, '⛔ This bot is for admin use only. To scan a guest pass at the gate, send/forward a photo of their QR code.')
     return
@@ -388,7 +355,6 @@ async function handleTextCommand(msg: NonNullable<TelegramUpdate['message']>) {
       }
 
       case '/eventclose': {
-        // Use getLatestEvent so we can close even if active flag is stale.
         const event = await getLatestEvent()
         if (!event) {
           await sendMessage(chatId, '❌ No event found in the database.')
@@ -409,9 +375,6 @@ async function handleTextCommand(msg: NonNullable<TelegramUpdate['message']>) {
       }
 
       case '/eventopen': {
-        // THE FIX: getLatestEvent() finds the most recent event regardless
-        // of active status. getActiveEvent() returns null once the event is
-        // closed — which made /eventopen fail before this fix.
         const event = await getLatestEvent()
         if (!event) {
           await sendMessage(chatId, '❌ No event found in the database.')
@@ -471,7 +434,6 @@ async function handlePhotoMessage(msg: NonNullable<TelegramUpdate['message']>) {
 
   const photoBuffer = await downloadFile(largest.file_id)
 
-  // Try to decode as QR
   const qrText = await decodeQrFromImage(photoBuffer)
   if (!qrText) {
     await sendMessage(
@@ -484,9 +446,6 @@ async function handlePhotoMessage(msg: NonNullable<TelegramUpdate['message']>) {
   await handleGateScan(msg.chat.id, qrText)
 }
 
-// Decode a QR from an image buffer using jsqr + sharp (JPEG→RGBA decode)
-// ensureAlpha() is REQUIRED: JPEG sources decode to 3-channel RGB raw data,
-// but jsQR expects 4-channel RGBA (canvas ImageData layout).
 async function decodeQrFromImage(buf: Buffer): Promise<string | null> {
   const jsQR = (await import('jsqr')).default
   const sharpMod = await import('sharp')
@@ -502,7 +461,6 @@ async function decodeQrFromImage(buf: Buffer): Promise<string | null> {
 }
 
 async function handleGateScan(chatId: number, qrText: string) {
-  // Validate the signed QR
   const validation = validateSignedQrPayload(qrText)
   if (!validation.ok || !validation.bookingId) {
     await sendMessage(
@@ -540,7 +498,6 @@ async function handleGateScan(chatId: number, qrText: string) {
     return
   }
 
-  // Status is APPROVED + not yet checked in — VALID! Mark as checked in.
   await checkInBooking(booking.id)
 
   const inr = (n: number) => '₹' + n.toLocaleString('en-IN')
