@@ -13,21 +13,21 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.47.10",
     "@vercel/functions": "^1.4.0",
+    "html5-qrcode": "^2.3.8",
     "jsqr": "^1.4.0",
     "next": "^16.1.1",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "sharp": "^0.34.3"
-    "html5-qrcode": "^2.3.8",
-    "speakeasy": "^2.0.0",
-    "qrcode": "^1.5.3"
+    "sharp": "^0.34.3",
+    "speakeasy": "^2.0.0"
   },
   "devDependencies": {
     "@types/node": "^22",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/speakeasy": "^2.0.10",
     "eslint": "^9",
     "eslint-config-next": "^16.1.1",
     "typescript": "^5"
