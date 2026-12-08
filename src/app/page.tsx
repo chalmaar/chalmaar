@@ -401,14 +401,6 @@ export default function Home() {
               </div>
             </div>
           </div>
-
-          {/* POSTER 2 */}
-          <div style={{
-            position: 'relative',
-            aspectRatio: '4 / 5',
-            width: '100%',
-            flexShrink: 0,
-          }}>
             {/* Mint offset frame (behind) */}
             <div style={{
               position: 'absolute', inset: 0,
@@ -427,47 +419,7 @@ export default function Home() {
               transform: 'translate(4px, 4px)',
               zIndex: 1,
             }} />
-            {/* Main poster (front) */}
-            <div style={{
-              position: 'relative', height: '100%', minHeight: 0,
-              border: '1px solid rgba(255, 251, 234, 0.2)',
-              borderRadius: '24px',
-              boxShadow: '0 24px 48px -12px rgba(0, 0, 0, 0.5)',
-              background: '#141414',
-              overflow: 'hidden',
-              zIndex: 2,
-            }}>
-              {EVENT.posterUrl2 && !poster2Failed ? (
-                <img
-                  src={EVENT.posterUrl2}
-                  alt={`${EVENT.title} poster 2`}
-                  onError={() => setPoster2Failed(true)}
-                  style={{
-                    position: 'absolute', inset: 0,
-                    width: '100%', height: '100%',
-                    objectFit: 'contain',
-                  }}
-                />
-              ) : (
-                <div style={{
-                  position: 'absolute', inset: 0,
-                  display: 'flex', flexDirection: 'column',
-                  alignItems: 'center', justifyContent: 'center',
-                  gap: '10px', padding: '20px',
-                  background: 'linear-gradient(160deg, #1a1a2e 0%, #0f0f1e 55%, #2d1b3d 100%)',
-                  textAlign: 'center',
-                }}>
-                  <div style={{ fontSize: '44px' }}>♦</div>
-                  <div className="font-display" style={{ fontSize: '38px', textTransform: 'uppercase', color: '#c9a84c', lineHeight: 1.05 }}>
-                    {EVENT.title}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* ═══ RIGHT: EVENT DETAILS + BOOKING FORM ═══ */}
+          {/* ═══ RIGHT: EVENT DETAILS + BOOKING FORM ═══ */}
         <section style={{
           display: 'flex', flexDirection: 'column', gap: '12px',
           minHeight: 0,
