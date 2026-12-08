@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.47.10",
+    "@vercel/functions": "^1.4.0",
     "jsqr": "^1.4.0",
     "next": "^16.1.1",
     "qrcode": "^1.5.4",
