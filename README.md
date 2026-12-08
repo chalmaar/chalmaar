@@ -1,7 +1,9 @@
-# CSN Signature Events — Vegas Night
+# 777 Vegas Night — ELITE EVENTS × CSN Signature
 
-Ticketing + Telegram approval workflow for CSN Signature Events
-(Chh. Sambhajinagar). Guests book on the site, pay via UPI, submit their UTR;
+Ticketing + Telegram approval workflow for 777 Vegas Night — Saturday,
+12 December 2026 at TERRA, Chh. Sambhajinagar. Presented by ELITE EVENTS
+in association with CSN Signature Events. Guests book on the site, pay via UPI,
+submit their UTR;
 the admin approves in Telegram; passes are generated with signed QR codes and
 checked in at the gate by scanning the pass photo.
 

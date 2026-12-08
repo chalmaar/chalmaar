@@ -265,8 +265,8 @@ export function whatsappShareKeyboard(
   // wa.me URL — pre-fills the guest's phone + a text message.
   // The admin forwards the pass photo from Telegram into the WhatsApp chat.
   const messageText = passUrl
-    ? `Hi, here's your CSN Signature Events pass. Show this at the gate: ${passUrl}`
-    : `Hi, your CSN Signature Events pass is approved! Please show the attached pass image at the gate. See you at the event 🎉`
+    ? `Hi, here's your ELITE Events pass. Show this at the gate: ${passUrl}`
+    : `Hi, your ELITE Events pass is approved! Please show the attached pass image at the gate. See you at the event 🎉`
   const text = encodeURIComponent(messageText)
   return {
     inline_keyboard: [

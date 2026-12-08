@@ -1,6 +1,6 @@
 /**
  * ════════════════════════════════════════════════════════════════════════════
- *  src/lib/db.ts — single data-access module for the CSN booking site.
+ *  src/lib/db.ts — single data-access module for the ELITE × CSN booking site.
  *  Backed by Supabase (Postgres):
  *
  *    events   — one row per event (title/date/prices/poster URL/UPI), `active`

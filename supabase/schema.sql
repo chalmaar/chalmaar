@@ -21,7 +21,7 @@ create table if not exists public.events (
   id             uuid primary key default gen_random_uuid(),
   slug           text unique not null,
   title          text not null,
-  date           text not null,                 -- display date, e.g. '2026-12-31'
+  date           text not null,                 -- display date, e.g. '2026-12-12'
   time           text not null,                 -- display time, e.g. '8:00 PM Onwards'
   venue          text not null,
   description    text not null,
@@ -67,10 +67,13 @@ values ('posters', 'posters', true)
 on conflict (id) do nothing;
 
 -- ════════════════════════════════════════════════════════════════════════════
---  SEED — Vegas Night
+--  SEED — 777 Vegas Night (REAL details: Sat 12 Dec 2026, TERRA)
 --
---  ⚠️ EDIT BEFORE RUNNING:
---    • date / venue / description — set to the real Vegas Night details.
+--  UPSERT: safe to re-run — an existing 'vegas-night' row is UPDATED with
+--  these values (fix a typo = edit here + re-run). poster_url and active
+--  are NOT overwritten, so an uploaded poster / an /eventclose state survives.
+--
+--  ⚠️ ONE THING TO EDIT:
 --    • poster_url — after uploading the poster to the "posters" bucket:
 --        https://<PROJECT_REF>.supabase.co/storage/v1/object/public/posters/vegas-night.jpg
 --      (replace <PROJECT_REF> with your project ref)
@@ -80,16 +83,26 @@ insert into public.events
    poster_url, prices, upi_id, upi_payee_name, active)
 values
   ('vegas-night',
-   'VEGAS NIGHT',
-   '2026-12-31',
+   '777 VEGAS NIGHT',
+   '2026-12-12',
    '8:00 PM Onwards',
-   'TERRA Plates and Pour, Near Prozone Mall, Chh. Sambhajinagar',
-   'The house always wins. A full Vegas-style casino night — chips, tables, and a headline DJ set. Limited passes, three tiers only.',
-   '9923973380',
-   '8180044118',
+   'TERRA, Chhatrapati Sambhajinagar',
+   'The Vegas vibe is calling. 777 — a casino-inspired themed party: chips, tables, headline DJ set. Early bird passes, limited availability. Full cover on every tier.',
+   '9545915160',
+   '8767942663',
    'REPLACE_WITH_POSTER_URL',
    '{"Couple Pass": 1999, "Male Pass": 1799, "Female Pass": 999}'::jsonb,
    '9923973380-2@ybl',
    'CSN Signature Events',
    true)
-on conflict (slug) do nothing;
+on conflict (slug) do update set
+  title          = excluded.title,
+  date           = excluded.date,
+  time           = excluded.time,
+  venue          = excluded.venue,
+  description    = excluded.description,
+  phone1         = excluded.phone1,
+  phone2         = excluded.phone2,
+  prices         = excluded.prices,
+  upi_id         = excluded.upi_id,
+  upi_payee_name = excluded.upi_payee_name;

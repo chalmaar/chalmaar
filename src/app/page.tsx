@@ -7,13 +7,14 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 // ─── Fallback config (shown while fetching /api/event, or if fetch fails) ────
 // SECURITY: display only — the server recomputes prices on /api/book.
 const FALLBACK_CONFIG = {
-  title: 'VEGAS NIGHT',
-  date: '2026-12-31',
+  title: '777 VEGAS NIGHT',
+  date: '2026-12-12',
   time: '8:00 PM Onwards',
-  venue: 'TERRA Plates and Pour, Near Prozone Mall, Chh. Sambhajinagar',
+  venue: 'TERRA, Chhatrapati Sambhajinagar',
   description:
-    'The house always wins. A full Vegas-style casino night — chips, tables, and a headline DJ set. Limited passes, three tiers only.',
-  phone1: '9923973380',
+    'The Vegas vibe is calling. 777 — a casino-inspired themed party: chips, tables, headline DJ set. Early bird passes, limited availability. Full cover on every tier.',
+  phone1: '9545915160',
+  phone2: '8767942663',
   prices: {
     'Couple Pass': 1999,
     'Male Pass': 1799,
@@ -269,7 +270,7 @@ export default function Home() {
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           flexShrink: 1, minWidth: 0,
         }}>
-          {isTablet ? '[ CSN SIGNATURE — Chh. Sambhajinagar ® ]' : '[ CSN SIGNATURE ® ]'}
+          {isTablet ? '[ ELITE EVENTS × CSN SIGNATURE ® ]' : '[ ELITE EVENTS ® ]'}
         </a>
         <nav style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
           <a href="https://www.instagram.com/csnsignaturevents/" target="_blank" rel="noopener noreferrer" style={{ ...navBtnStyle('#75FF9C'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}>
@@ -377,7 +378,7 @@ export default function Home() {
                 border: '1px solid #141414',
                 fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 700,
               }}>
-                ♦ PASSES LIVE
+                ♦ EARLY BIRD LIVE
               </div>
             </div>
           </div>
@@ -524,6 +525,10 @@ export default function Home() {
                   ))}
                 </div>
 
+                <div style={{ marginTop: '8px', fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 700, color: '#575757', letterSpacing: '0.5px' }}>
+                  ♦ EARLY BIRD · FULL COVER ON ALL TIERS · LIMITED AVAILABILITY
+                </div>
+
                 {/* Quantity stepper */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px' }}>
                   <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 700, color: '#575757', letterSpacing: '0.5px' }}>
@@ -646,14 +651,18 @@ export default function Home() {
 
           {/* Footer strip */}
           <div style={{
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            flexWrap: 'wrap', gap: '8px',
+            display: 'flex', flexDirection: 'column', gap: '6px',
             fontFamily: '"IBM Plex Mono", monospace',
             fontSize: '10px', color: 'rgba(255, 251, 234, 0.5)',
             padding: '0 4px',
           }}>
-            <span>© CSN SIGNATURE EVENTS · CHH. SAMBHAJINAGAR</span>
-            <span>UPI VERIFIED · PASSES ON WHATSAPP</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <span>PRESENTED BY ELITE EVENTS · IN ASSOCIATION WITH CSN SIGNATURE EVENTS</span>
+              <span>UPI VERIFIED · PASSES ON WHATSAPP</span>
+            </div>
+            <div style={{ fontSize: '9px', lineHeight: 1.6, color: 'rgba(255, 251, 234, 0.38)' }}>
+              DISCLAIMER: Vegas Night is a casino-inspired themed party organized purely for entertainment and fun. No real casino, gambling, betting, or money-playing activities are involved.
+            </div>
           </div>
         </section>
       </main>

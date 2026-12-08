@@ -102,7 +102,7 @@ export async function POST(req: Request) {
 export async function GET() {
   return NextResponse.json({
     ok: true,
-    message: 'CSN Telegram webhook is live.',
+    message: 'ELITE Events Telegram webhook is live.',
     configured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
   })
 }
@@ -373,7 +373,7 @@ async function handleTextCommand(msg: NonNullable<TelegramUpdate['message']>) {
         const activeEvent = await getActiveEvent()
         await sendMessage(
           chatId,
-          `📊 <b>CSN Status</b>\n\n` +
+          `📊 <b>Vegas Night Status</b>\n\n` +
             (activeEvent
               ? `Event: <b>${escapeHtml(activeEvent.title)}</b> (${activeEvent.active ? 'OPEN' : 'CLOSED'})\n\n`
               : '⚠️ No active event\n\n') +
@@ -450,7 +450,7 @@ async function handleTextCommand(msg: NonNullable<TelegramUpdate['message']>) {
 }
 
 const HELP_TEXT =
-  '🤖 <b>CSN Signature Events Bot</b>\n\n' +
+  '🤖 <b>ELITE Events Bot</b> (CSN Signature)\n\n' +
   'Commands:\n' +
   '• /status — bookings by status + approved revenue\n' +
   '• /eventclose — hide the latest event, reject new bookings\n' +
@@ -507,7 +507,7 @@ async function handleGateScan(chatId: number, qrText: string) {
   if (!validation.ok || !validation.bookingId) {
     await sendMessage(
       chatId,
-      `🔴 <b>INVALID</b>\nThis QR doesn't look like a CSN pass. Reason: ${validation.error}`
+      `🔴 <b>INVALID</b>\nThis QR doesn't look like a Vegas Night pass. Reason: ${validation.error}`
     )
     return
   }

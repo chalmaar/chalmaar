@@ -64,13 +64,13 @@ function syntheticEvent(): Event {
   return {
     id: '00000000-0000-0000-0000-000000000000',
     slug: 'test',
-    title: 'VEGAS NIGHT',
-    date: '2026-12-31',
+    title: '777 VEGAS NIGHT',
+    date: '2026-12-12',
     time: '8:00 PM Onwards',
-    venue: 'TERRA Plates and Pour, Chh. Sambhajinagar',
+    venue: 'TERRA, Chhatrapati Sambhajinagar',
     description: 'Synthetic test event',
-    phone1: '9923973380',
-    phone2: '8180044118',
+    phone1: '9545915160',
+    phone2: '8767942663',
     posterUrl: '', // empty → designed fallback background
     prices: { 'Couple Pass': 1999, 'Male Pass': 1799, 'Female Pass': 999 },
     upiId: '9923973380-2@ybl',
