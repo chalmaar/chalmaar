@@ -13,7 +13,8 @@ const FALLBACK_CONFIG = {
   venue: 'TERRA, Chhatrapati Sambhajinagar',
   description:
     'The Vegas vibe is calling. 777 — a casino-inspired themed party: chips, tables, headline DJ set. Early bird passes, limited availability. Full cover on every tier.',
-  disclaimer: 'Vegas Night is a casino-inspired themed party organized purely for entertainment and fun. No real casino, gambling, betting, or money-playing activities are involved. Come, enjoy the music, vibes, and unforgettable.',
+  disclaimer:
+    'Vegas Night is a casino-inspired themed party organized purely for entertainment and fun. No real casino, gambling, betting, or money-playing activities are involved. Come, enjoy the music, vibes, and unforgettable.',
   phone1: '9545915160',
   phone2: '8767942663',
   prices: {
@@ -23,8 +24,6 @@ const FALLBACK_CONFIG = {
   } as Record<string, number>,
   upiId: '9923973380-2@ybl',
   upiPayeeName: 'CSN Signature Events',
-  posterUrl: '',
-  posterUrl2: '',
 }
 
 interface EventConfig {
@@ -39,8 +38,6 @@ interface EventConfig {
   prices: Record<string, number>
   upiId: string
   upiPayeeName: string
-  posterUrl: string
-  posterUrl2?: string
 }
 
 function inr(n: number) {
@@ -57,8 +54,6 @@ export default function Home() {
   // ─── Event config (fetched from /api/event — server-side source of truth) ──
   const [EVENT, setEVENT] = useState<EventConfig>(FALLBACK_CONFIG)
   const [eventClosed, setEventClosed] = useState(false)
-  const [posterFailed, setPosterFailed] = useState(false)
-  const [poster2Failed, setPoster2Failed] = useState(false)
 
   useEffect(() => {
     const update = () => {
@@ -88,8 +83,6 @@ export default function Home() {
             prices: e.prices || {},
             upiId: e.upiId,
             upiPayeeName: e.upiPayeeName,
-            posterUrl: e.posterUrl || '',
-            posterUrl2: e.posterUrl2 || '',
           })
           setEventClosed(false)
         } else if (j.ok && j.event === null) {
@@ -117,12 +110,14 @@ export default function Home() {
   const incQty = () => setQty((q) => Math.min(10, q + 1))
   const decQty = () => setQty((q) => Math.max(1, q - 1))
 
-  // ─── Derived: total ────────────────────────────────────────────────────────
+  // ─── Derived: total & date ─────────────────────────────────────────────────
   const price = tier ? EVENT.prices[tier] || 0 : 0
   const total = price * qty
   const tiers = Object.keys(EVENT.prices)
 
-  const eventDate = new Date(EVENT.date)
+  const [, monthStr, dayStr] = (EVENT.date || '2026-12-12').split('-')
+  const displayDay = dayStr || '12'
+  const displayMonth = MONTHS[(Number(monthStr) || 12) - 1] || 'DEC'
 
   // ─── Form submission ───────────────────────────────────────────────────────
   const showStatus = (html: string, kind: StatusKind) => {
@@ -131,9 +126,6 @@ export default function Home() {
   }
 
   const handlePayClick = () => {
-    // UPI deep link is constructed HERE at click time — it never appears in
-    // the page source or DOM before the user chooses to pay. The amount is
-    // still re-validated server-side on /api/book.
     const upiUri =
       `upi://pay?pa=${encodeURIComponent(EVENT.upiId)}` +
       `&pn=${encodeURIComponent(EVENT.upiPayeeName)}` +
@@ -163,7 +155,6 @@ export default function Home() {
           passTier: tier,
           quantity: qty,
           utr: utr.trim(),
-          // NOTE: no 'amount' field — server computes it itself
         }),
       })
       const j = await res.json()
@@ -227,7 +218,7 @@ export default function Home() {
           </a>{' '}
           <a href="https://www.instagram.com/eliteevents777/" target="_blank" rel="noopener noreferrer" style={{ color: '#75FF9C', fontWeight: 600 }}>
             @eliteevents777
-        </a>{' '}
+          </a>{' '}
           for the next one.
         </div>
         <a href={`https://wa.me/91${EVENT.phone1}`} style={{ ...phonePillStyle, marginTop: '20px' }}>
@@ -239,10 +230,8 @@ export default function Home() {
 
   return (
     <div className="bg-pattern" style={{
-      width: '100vw',
-      height: isDesktop ? '100vh' : 'auto',
+      width: '100%',
       minHeight: '100vh',
-      overflow: isDesktop ? 'hidden' : 'visible',
       color: '#FFFBEA',
       position: 'relative',
     }}>
@@ -252,9 +241,9 @@ export default function Home() {
       {isDesktop && (
         <>
           <div className="float-shape" style={{ position: 'absolute', top: '15%', right: '8%', fontSize: '28px', zIndex: 0, color: '#c9a84c', animationDelay: '0s', opacity: 0.7 }}>♦</div>
-          <div className="float-shape" style={{ position: 'absolute', bottom: '20%', left: '32%', fontSize: '22px', zIndex: 0, color: '#75FF9C', animationDelay: '1.5s', opacity: 0.6 }}>♠</div>
-          <div className="float-shape" style={{ position: 'absolute', top: '60%', right: '42%', fontSize: '18px', zIndex: 0, color: '#FF7575', animationDelay: '3s', opacity: 0.6 }}>♥</div>
-          <div className="float-shape" style={{ position: 'absolute', bottom: '10%', right: '15%', fontSize: '24px', zIndex: 0, color: '#c9a84c', animationDelay: '2s', opacity: 0.5 }}>♣</div>
+          <div className="float-shape" style={{ position: 'absolute', bottom: '20%', left: '8%', fontSize: '22px', zIndex: 0, color: '#75FF9C', animationDelay: '1.5s', opacity: 0.6 }}>♠</div>
+          <div className="float-shape" style={{ position: 'absolute', top: '60%', right: '10%', fontSize: '18px', zIndex: 0, color: '#FF7575', animationDelay: '3s', opacity: 0.6 }}>♥</div>
+          <div className="float-shape" style={{ position: 'absolute', bottom: '10%', left: '12%', fontSize: '24px', zIndex: 0, color: '#c9a84c', animationDelay: '2s', opacity: 0.5 }}>♣</div>
         </>
       )}
 
@@ -287,143 +276,33 @@ export default function Home() {
             {isTablet ? 'Instagram ↗' : 'IG ↗'}
           </a>
           <a
-        href="https://www.instagram.com/eliteevents777/"
-  target="_blank"
-  rel="noopener noreferrer"
-  style={{ ...navBtnStyle('#FF7145'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}
->
-  {isTablet ? '777 IG ↗' : '777 ↗'}
-</a>
+            href="https://www.instagram.com/eliteevents777/"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ ...navBtnStyle('#FF7145'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}
+          >
+            {isTablet ? '777 IG ↗' : '777 ↗'}
+          </a>
           <a href="#booking" style={{ ...navBtnStyle('#c9a84c'), color: '#141414', padding: isTablet ? '6px 12px' : '6px 10px', fontSize: isTablet ? '10px' : '9px' }}>
             Book ♦
           </a>
         </nav>
       </header>
 
-      {/* ═══ MAIN GRID ═══ */}
+      {/* ═══ MAIN SINGLE-COLUMN CONTAINER ═══ */}
       <main style={{
         display: 'grid',
-        gridTemplateColumns: isDesktop ? '3fr 9fr' : '1fr',
+        gridTemplateColumns: '1fr',
+        maxWidth: '720px',
+        margin: '0 auto',
         gap: '12px',
         padding: '16px',
-        height: isDesktop ? 'calc(100vh - 56px)' : 'auto',
-        minHeight: isDesktop ? undefined : 'calc(100vh - 56px)',
-        overflow: isDesktop ? 'auto' : 'visible',
+        minHeight: 'calc(100vh - 56px)',
+        position: 'relative',
+        zIndex: 1,
       }}>
-        {/* ═══ LEFT: POSTER ═══ */}
-        <section style={{
-          display: 'flex', flexDirection: 'column', gap: '16px',
-          minHeight: 0,
-          overflowY: 'auto',
-          paddingRight: '4px',
-          paddingBottom: '16px',
-        }}>
-          {/* POSTER 1 */}
-          <div style={{
-            position: 'relative',
-            aspectRatio: '4 / 5',
-            width: '100%',
-            flexShrink: 0,
-          }}>
-            {/* Mint offset frame (behind) */}
-            <div style={{
-              position: 'absolute', inset: 0,
-              border: '1px solid rgba(201, 168, 76, 0.6)',
-              background: '#c9a84c',
-              borderRadius: '24px',
-              transform: 'translate(8px, 8px)',
-              zIndex: 0,
-            }} />
-            {/* Orange offset frame (middle) */}
-            <div style={{
-              position: 'absolute', inset: 0,
-              border: '1px solid rgba(255, 113, 69, 0.6)',
-              background: '#FF7145',
-              borderRadius: '24px',
-              transform: 'translate(4px, 4px)',
-              zIndex: 1,
-            }} />
-            {/* Main poster (front) */}
-            <div style={{
-              position: 'relative', height: '100%', minHeight: 0,
-              border: '1px solid rgba(255, 251, 234, 0.2)',
-              borderRadius: '24px',
-              boxShadow: '0 24px 48px -12px rgba(0, 0, 0, 0.5)',
-              background: '#141414',
-              overflow: 'hidden',
-              zIndex: 2,
-            }}>
-              {EVENT.posterUrl && !posterFailed ? (
-                <img
-                  src={EVENT.posterUrl}
-                  alt={`${EVENT.title} poster`}
-                  onError={() => setPosterFailed(true)}
-                  style={{
-                    position: 'absolute', inset: 0,
-                    width: '100%', height: '100%',
-                    objectFit: 'contain',
-                  }}
-                />
-              ) : (
-                <div style={{
-                  position: 'absolute', inset: 0,
-                  display: 'flex', flexDirection: 'column',
-                  alignItems: 'center', justifyContent: 'center',
-                  gap: '10px', padding: '20px',
-                  background: 'linear-gradient(160deg, #1a1a2e 0%, #0f0f1e 55%, #2d1b3d 100%)',
-                  textAlign: 'center',
-                }}>
-                  <div style={{ fontSize: '44px' }}>♦</div>
-                  <div className="font-display" style={{ fontSize: '38px', textTransform: 'uppercase', color: '#c9a84c', lineHeight: 1.05 }}>
-                    {EVENT.title}
-                  </div>
-                  <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: 'rgba(255,251,234,0.8)', marginTop: '6px' }}>
-                    {EVENT.date} · {EVENT.time}
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'rgba(255,251,234,0.6)', marginTop: '4px' }}>
-                    {EVENT.venue}
-                  </div>
-                </div>
-              )}
-
-              {/* LIVE badge */}
-              <div className="pulse-glow-amber" style={{
-                position: 'absolute', top: '12px', left: '12px',
-                zIndex: 10,
-                background: '#75FF9C',
-                color: '#141414',
-                padding: '5px 12px',
-                borderRadius: '999px',
-                border: '1px solid #141414',
-                fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 700,
-              }}>
-                ♦ EARLY BIRD LIVE
-              </div>
-            </div>
-          </div>
-            {/* Mint offset frame (behind) */}
-            <div style={{
-              position: 'absolute', inset: 0,
-              border: '1px solid rgba(201, 168, 76, 0.6)',
-              background: '#c9a84c',
-              borderRadius: '24px',
-              transform: 'translate(8px, 8px)',
-              zIndex: 0,
-            }} />
-            {/* Orange offset frame (middle) */}
-            <div style={{
-              position: 'absolute', inset: 0,
-              border: '1px solid rgba(255, 113, 69, 0.6)',
-              background: '#FF7145',
-              borderRadius: '24px',
-              transform: 'translate(4px, 4px)',
-              zIndex: 1,
-            }} />
-          {/* ═══ RIGHT: EVENT DETAILS + BOOKING FORM ═══ */}
         <section style={{
           display: 'flex', flexDirection: 'column', gap: '12px',
-          minHeight: 0,
-          overflow: isDesktop ? 'auto' : 'visible',
         }}>
           {/* Event details card */}
           <div style={{
@@ -454,15 +333,15 @@ export default function Home() {
                 }}
               >
                 <div className="font-display" style={{ fontSize: '32px', lineHeight: 0.95 }}>
-                  {String(eventDate.getDate()).padStart(2, '0')}
+                  {displayDay}
                 </div>
                 <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', marginTop: '2px', fontWeight: 600 }}>
-                  {MONTHS[eventDate.getMonth()]}
+                  {displayMonth}
                 </div>
               </div>
             </div>
 
-            {/* Disclaimer Added Here */}
+            {/* Disclaimer */}
             <div style={{
               fontSize: '11px',
               color: '#8B3A1A',
@@ -471,7 +350,7 @@ export default function Home() {
               borderRadius: '8px',
               marginBottom: '16px',
               border: '1px solid rgba(255, 113, 69, 0.3)',
-              lineHeight: 1.5
+              lineHeight: 1.5,
             }}>
               ⚠️ <strong>DISCLAIMER:</strong> {EVENT.disclaimer}
             </div>
@@ -811,7 +690,7 @@ const phonePillStyle: React.CSSProperties = {
 // ─── Global CSS injected via <style> tag ─────────────────────────────────────
 const globalCss = `
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+  html, body { margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; overflow-x: hidden; }
 
   .font-display { font-family: 'Anton', sans-serif; letter-spacing: 0.5px; }
 
