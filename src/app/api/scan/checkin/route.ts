@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import jwt from 'jsonwebtoken'
 import { getBookingById, checkInBooking } from '@/lib/db'
-import { validateSignedQrPayload } from '@/lib/pass-generator'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -20,53 +19,22 @@ function verifyToken(authHeader: string | null): boolean {
 }
 
 export async function POST(req: Request) {
-  // 1. Verify scanner JWT
-  const authHeader = req.headers.get('authorization')
-  if (!verifyToken(authHeader)) {
+  if (!verifyToken(req.headers.get('authorization'))) {
     return NextResponse.json({ ok: false, error: 'UNAUTHORIZED' }, { status: 401 })
   }
 
   try {
     const body = await req.json().catch(() => null)
-    if (!body?.qrPayload) {
-      return NextResponse.json({ ok: false, error: 'MISSING_QR' }, { status: 400 })
+    if (!body?.bookingId) {
+      return NextResponse.json({ ok: false, error: 'MISSING_BOOKING_ID' }, { status: 400 })
     }
 
-    // 2. Validate QR signature (HMAC-SHA256)
-    const validation = validateSignedQrPayload(String(body.qrPayload))
-    if (!validation.ok || !validation.bookingId) {
-      return NextResponse.json({
-        ok: true,
-        result: 'INVALID',
-        reason: validation.error,
-      })
-    }
-
-    // 3. Look up booking — works even after /eventclose
-    const booking = await getBookingById(validation.bookingId)
+    const booking = await getBookingById(String(body.bookingId))
     if (!booking) {
-      return NextResponse.json({
-        ok: true,
-        result: 'NOT_FOUND',
-        bookingId: validation.bookingId,
-      })
+      return NextResponse.json({ ok: true, result: 'NOT_FOUND' })
     }
 
-    // 4. Check status
-    if (booking.status === 'REJECTED') {
-      return NextResponse.json({
-        ok: true,
-        result: 'REJECTED',
-        booking: { name: booking.name, tier: booking.passTier, qty: booking.quantity },
-      })
-    }
-    if (booking.status === 'PENDING') {
-      return NextResponse.json({
-        ok: true,
-        result: 'PENDING',
-        booking: { name: booking.name, tier: booking.passTier, qty: booking.quantity },
-      })
-    }
+    // Re-check: maybe someone checked them in between verify and checkin
     if (booking.checkedIn) {
       return NextResponse.json({
         ok: true,
@@ -74,19 +42,23 @@ export async function POST(req: Request) {
         booking: {
           name: booking.name,
           tier: booking.passTier,
-          qty: booking.quantity,
-          phone: booking.phone,
           checkedInAt: booking.checkedInAt,
         },
       })
     }
+    if (booking.status !== 'APPROVED') {
+      return NextResponse.json({
+        ok: true,
+        result: booking.status === 'REJECTED' ? 'REJECTED' : 'PENDING',
+      })
+    }
 
-    // 5. Check in!
+    // Check in!
     await checkInBooking(booking.id)
 
     return NextResponse.json({
       ok: true,
-      result: 'VALID',
+      result: 'CHECKED_IN',
       booking: {
         id: booking.id,
         name: booking.name,
