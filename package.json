@@ -28,6 +28,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/speakeasy": "^2.0.10",
+    "@types/jsonwebtoken": "^9.0.5",
     "eslint": "^9",
     "eslint-config-next": "^16.1.1",
     "typescript": "^5"
