@@ -7,6 +7,9 @@ export const metadata: Metadata = {
   title: "CSN Signature Events — Book Passes",
   description:
     "Book passes for the next CSN Signature Events night. UPI-verified booking, passes delivered on WhatsApp.",
+  icons: {
+    icon: "/logo.svg",
+  },
 };
 
 export default function RootLayout({

@@ -54,7 +54,7 @@ const FALLBACK_CONFIG: EventConfig = {
     'This Christmas, the first-ever Boiler Room experience lands in Chh. Sambhajinagar. One night of raw sound at UNAA Sky Bar — entry passes and table bookings, full cover on every tier.',
   phone1: '9923973380',
   phone2: '8180044118',
-  posterUrl: '',
+  posterUrl: '/boiler-room-poster.jpg',
   tiers: [
     { name: 'Male Pass', price: 2000, kind: 'entry' },
     { name: 'Couple Pass', price: 2500, kind: 'entry' },
@@ -171,7 +171,6 @@ export default function HomeClient() {
   const [statusHtml, setStatusHtml] = useState('')
   const [statusKind, setStatusKind] = useState<StatusKind>('info')
   const [submitting, setSubmitting] = useState(false)
-  const [showQr, setShowQr] = useState(false)
 
   // ─── Quantity stepper (no manual typing — prevents manipulation) ────────────
   const incQty = () => setQty((q) => Math.min(10, q + 1))
@@ -192,16 +191,21 @@ export default function HomeClient() {
     setStatusKind(kind)
   }
 
-  const handlePayClick = () => {
-    // UPI deep link is constructed HERE at click time — it never appears in
-    // the page source or DOM before the user chooses to pay. The amount is
-    // still re-validated server-side on /api/book.
-    const upiUri =
-      `upi://pay?pa=${encodeURIComponent(EVENT.upiId)}` +
-      `&pn=${encodeURIComponent(EVENT.upiPayeeName)}` +
-      `&am=${total}&cu=INR`
-    window.location.href = upiUri
-    setShowQr(true)
+  // Downloads the current UPI QR (the exact PNG shown on screen, payee + amount included).
+  const handleDownloadQr = async () => {
+    try {
+      const res = await fetch(`/api/qr?pa=${encodeURIComponent(EVENT.upiId)}&am=${total}`)
+      const blob = await res.blob()
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `${EVENT.title.toLowerCase().replace(/\s+/g, '-')}-upi-qr-inr${total}.png`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(a.href)
+    } catch {
+      showStatus('⚠️ Could not download the QR — take a screenshot of it instead.', 'error')
+    }
   }
 
   const handleSubmit = async () => {
@@ -240,7 +244,6 @@ export default function HomeClient() {
         setTier('')
         setQty(1)
         setUtr('')
-        setShowQr(false)
       } else {
         const errorMap: Record<string, string> = {
           MISSING_FIELDS: '⚠️ Please fill all fields.',
@@ -400,6 +403,32 @@ export default function HomeClient() {
           minHeight: 0,
           overflow: isDesktop ? 'auto' : 'visible',
         }}>
+          {/* Event poster — poster_url from the event row (Supabase Storage) */}
+          {EVENT.posterUrl && (
+            <div style={{
+              border: `1px solid ${hexAlpha(T.cream, 0.15)}`,
+              borderRadius: '24px',
+              boxShadow: '0 16px 32px -8px rgba(0, 0, 0, 0.4)',
+              background: T.panel,
+              padding: '10px',
+              display: 'flex',
+              justifyContent: 'center',
+            }}>
+              <img
+                src={EVENT.posterUrl}
+                alt={`${EVENT.title} poster`}
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: isDesktop ? '520px' : '420px',
+                  width: 'auto',
+                  objectFit: 'contain',
+                  borderRadius: '16px',
+                  display: 'block',
+                }}
+              />
+            </div>
+          )}
+
           {/* Event details card */}
           <div style={{
             border: `1px solid ${hexAlpha(T.cream, 0.15)}`,
@@ -584,24 +613,11 @@ export default function HomeClient() {
                       {tier ? `${tier} × ${qty}` : 'select a tier'}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handlePayClick}
-                    disabled={!tier || total <= 0}
-                    className={tier && total > 0 ? 'breathe' : undefined}
-                    style={{
-                      ...payBtnStyle(T),
-                      opacity: !tier || total <= 0 ? 0.55 : 1,
-                      cursor: !tier || total <= 0 ? 'not-allowed' : 'pointer',
-                    }}
-                  >
-                    PAY {tier ? inr(total) : ''} ↗
-                  </button>
                 </div>
 
-                {/* UPI QR (server-generated — same payee/amount as the button) */}
-                {(showQr || isDesktop) && tier && total > 0 && (
-                  <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {/* UPI QR — generated automatically the moment a tier is selected */}
+                {tier && total > 0 && (
+                  <div style={{ marginTop: '10px', display: 'flex', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
                     <img
                       src={`/api/qr?pa=${encodeURIComponent(EVENT.upiId)}&am=${total}`}
                       alt="UPI payment QR"
@@ -609,9 +625,30 @@ export default function HomeClient() {
                       height={120}
                       style={{ borderRadius: '12px', border: '1px solid #DAD6C8', flexShrink: 0 }}
                     />
-                    <div style={{ fontSize: '12px', color: '#575757', lineHeight: 1.55 }}>
+                    <div style={{ flex: 1, minWidth: '180px', fontSize: '12px', color: '#575757', lineHeight: 1.55 }}>
                       Scan with any UPI app (GPay / PhonePe / Paytm),<br />
                       then paste the <b>12-digit UTR</b> from your payment receipt below.
+                      <div>
+                        <button
+                          type="button"
+                          onClick={handleDownloadQr}
+                          style={{
+                            marginTop: '8px',
+                            padding: '7px 14px',
+                            borderRadius: '10px',
+                            border: `2px solid ${T.ink}`,
+                            background: T.gold,
+                            color: T.ink,
+                            fontFamily: '"IBM Plex Mono", monospace',
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            letterSpacing: '0.5px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ⬇ DOWNLOAD QR
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -747,19 +784,6 @@ const stepperBtnStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-const payBtnStyle = (T: Pal): React.CSSProperties => ({
-  flex: 1,
-  minWidth: '150px',
-  padding: '12px 16px',
-  border: `2px solid ${T.ink}`,
-  borderRadius: '12px',
-  background: T.ink,
-  color: T.gold,
-  fontFamily: '"Anton", sans-serif',
-  fontSize: '17px',
-  letterSpacing: '0.5px',
-  boxShadow: '0 6px 16px rgba(20,20,20,0.25)',
-})
 
 const submitBtnStyle = (T: Pal): React.CSSProperties => ({
   padding: '12px 16px',
