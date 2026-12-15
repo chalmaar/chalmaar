@@ -96,7 +96,6 @@ export default function HomeClient() {
   // ─── Event config (fetched from /api/event — server-side source of truth) ──
   const [EVENT, setEVENT] = useState<EventConfig>(FALLBACK_CONFIG)
   const [eventClosed, setEventClosed] = useState(false)
-  const [posterFailed, setPosterFailed] = useState(false)
 
   useEffect(() => {
     const update = () => {
@@ -388,106 +387,14 @@ export default function HomeClient() {
       {/* ═══ MAIN GRID ═══ */}
       <main style={{
         display: 'grid',
-        gridTemplateColumns: isDesktop ? '3fr 9fr' : '1fr',
+        gridTemplateColumns: '1fr',
         gap: '12px',
         padding: '16px',
         height: isDesktop ? 'calc(100vh - 56px)' : 'auto',
         minHeight: isDesktop ? undefined : 'calc(100vh - 56px)',
         overflow: isDesktop ? 'auto' : 'visible',
       }}>
-        {/* ═══ LEFT: POSTER ═══ */}
-        <section style={{
-          display: 'flex', flexDirection: 'column', gap: '8px',
-          minHeight: 0,
-          justifyContent: isDesktop ? 'center' : undefined,
-          height: isDesktop ? undefined : 'auto',
-        }}>
-          <div style={{
-            position: 'relative',
-            aspectRatio: '4 / 5',
-            width: '100%',
-            maxHeight: isDesktop ? 'calc(100vh - 88px)' : undefined,
-            margin: '0 auto',
-          }}>
-            {/* Red offset frame (behind) */}
-            <div style={{
-              position: 'absolute', inset: 0,
-              border: `1px solid ${hexAlpha(T.red, 0.6)}`,
-              background: T.red,
-              borderRadius: '24px',
-              transform: 'translate(8px, 8px)',
-              zIndex: 0,
-            }} />
-            {/* Gold offset frame (middle) */}
-            <div style={{
-              position: 'absolute', inset: 0,
-              border: `1px solid ${hexAlpha(T.gold, 0.6)}`,
-              background: T.gold,
-              borderRadius: '24px',
-              transform: 'translate(4px, 4px)',
-              zIndex: 1,
-            }} />
-            {/* Main poster (front) */}
-            <div style={{
-              position: 'relative', height: '100%', minHeight: 0,
-              border: `1px solid ${hexAlpha(T.cream, 0.2)}`,
-              borderRadius: '24px',
-              boxShadow: '0 24px 48px -12px rgba(0, 0, 0, 0.5)',
-              background: T.panel,
-              overflow: 'hidden',
-              zIndex: 2,
-            }}>
-              {EVENT.posterUrl && !posterFailed ? (
-                <img
-                  src={EVENT.posterUrl}
-                  alt={`${EVENT.title} poster`}
-                  onError={() => setPosterFailed(true)}
-                  style={{
-                    position: 'absolute', inset: 0,
-                    width: '100%', height: '100%',
-                    objectFit: 'contain',
-                  }}
-                />
-              ) : (
-                <div style={{
-                  position: 'absolute', inset: 0,
-                  display: 'flex', flexDirection: 'column',
-                  alignItems: 'center', justifyContent: 'center',
-                  gap: '10px', padding: '20px',
-                  background: `linear-gradient(160deg, ${T.panel} 0%, ${T.bg} 55%, ${T.red} 140%)`,
-                  textAlign: 'center',
-                }}>
-                  <div style={{ fontSize: '44px', color: T.gold }}>❄</div>
-                  <div className="font-display" style={{ fontSize: '38px', textTransform: 'uppercase', color: T.gold, lineHeight: 1.05 }}>
-                    {EVENT.title}
-                  </div>
-                  <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: hexAlpha(T.cream, 0.8), marginTop: '6px' }}>
-                    {prettyDate(EVENT.date)} · {EVENT.time}
-                  </div>
-                  <div style={{ fontSize: '11px', color: hexAlpha(T.cream, 0.6), marginTop: '4px' }}>
-                    {EVENT.venue}
-                  </div>
-                </div>
-              )}
-
-              {/* LIVE badge — text from the event row */}
-              <div className="pulse-glow-gold" style={{
-                position: 'absolute', top: '12px', left: '12px',
-                zIndex: 10,
-                background: T.gold,
-                color: T.ink,
-                padding: '5px 12px',
-                borderRadius: '999px',
-                border: `1px solid ${T.ink}`,
-                fontFamily: '"IBM Plex Mono", monospace', fontSize: '10px', fontWeight: 700,
-              }}>
-                ❄ {EVENT.badgeText || 'TICKETS LIVE'}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ═══ RIGHT: EVENT DETAILS + BOOKING FORM ═══ */}
+        {/* ═══ EVENT DETAILS + BOOKING FORM (full width) ═══ */}
         <section style={{
           display: 'flex', flexDirection: 'column', gap: '12px',
           minHeight: 0,
