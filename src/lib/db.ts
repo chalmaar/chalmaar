@@ -1,6 +1,6 @@
 /**
  * ════════════════════════════════════════════════════════════════════════════
- *  src/lib/db.ts — single data-access module for the ELITE × CSN booking site.
+ *  src/lib/db.ts — single data-access module for the CSN booking site.
  *  Backed by Supabase (Postgres):
  *
  *    events   — one row per event (title/date/prices/poster URL/UPI), `active`
@@ -58,6 +58,23 @@ export function getSupabaseAdmin(): SupabaseClient {
 }
 
 // ─── Types ──────────────────────────────────────────────────────────────────
+/** One sellable tier. kind='entry' for passes, 'table' for table bookings. */
+export interface TierDef {
+  name: string
+  price: number
+  kind: 'entry' | 'table'
+}
+
+/** Per-event palette — drives the site + pass fallback without code edits. */
+export interface EventTheme {
+  bg?: string
+  panel?: string
+  gold?: string
+  red?: string
+  cream?: string
+  ink?: string
+}
+
 export interface Event {
   id: string
   slug: string
@@ -70,6 +87,15 @@ export interface Event {
   phone2: string | null
   posterUrl: string
   prices: Record<string, number>
+  tiers: TierDef[] | null
+  theme: EventTheme | null
+  badgeText: string | null
+  coverNote: string | null
+  brandLine: string | null
+  footerLine: string | null
+  disclaimer: string | null
+  footnote: string | null
+  instagramUrl: string | null
   upiId: string
   upiPayeeName: string
   active: boolean
@@ -88,6 +114,15 @@ interface EventRow {
   phone2: string | null
   poster_url: string
   prices: Record<string, number>
+  tiers?: TierDef[] | null
+  theme?: EventTheme | null
+  badge_text?: string | null
+  cover_note?: string | null
+  brand_line?: string | null
+  footer_line?: string | null
+  disclaimer?: string | null
+  footnote?: string | null
+  instagram_url?: string | null
   upi_id: string
   upi_payee_name: string
   active: boolean
@@ -107,11 +142,34 @@ function rowToEvent(r: EventRow): Event {
     phone2: r.phone2 ?? null,
     posterUrl: r.poster_url,
     prices: r.prices || {},
+    tiers: r.tiers ?? null,
+    theme: r.theme ?? null,
+    badgeText: r.badge_text ?? null,
+    coverNote: r.cover_note ?? null,
+    brandLine: r.brand_line ?? null,
+    footerLine: r.footer_line ?? null,
+    disclaimer: r.disclaimer ?? null,
+    footnote: r.footnote ?? null,
+    instagramUrl: r.instagram_url ?? null,
     upiId: r.upi_id,
     upiPayeeName: r.upi_payee_name,
     active: r.active,
     createdAt: r.created_at,
   }
+}
+
+/**
+ * Ordered sellable tiers: the `tiers` jsonb column when present, otherwise
+ * derived from the legacy `prices` map (kind='entry'). Keeps old event rows
+ * working without a migration.
+ */
+export function eventTiers(event: Event): TierDef[] {
+  if (event.tiers && event.tiers.length > 0) return event.tiers
+  return Object.entries(event.prices).map(([name, price]) => ({
+    name,
+    price,
+    kind: 'entry' as const,
+  }))
 }
 
 export type BookingStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
@@ -188,6 +246,22 @@ export async function getActiveEvent(): Promise<Event | null> {
     .eq('active', true)
     .order('created_at', { ascending: false })
     .limit(1)
+    .maybeSingle()
+  if (error) throw new Error(`Supabase: ${error.message}`)
+  return data ? rowToEvent(data as EventRow) : null
+}
+
+/**
+ * Look up an event by its id. Used for pass generation — a pass belongs to
+ * the event the booking was made against, so it still works even after that
+ * event was closed (/eventclose) or a newer event went live.
+ */
+export async function getEventById(eventId: string): Promise<Event | null> {
+  const db = getSupabaseAdmin()
+  const { data, error } = await db
+    .from('events')
+    .select('*')
+    .eq('id', eventId)
     .maybeSingle()
   if (error) throw new Error(`Supabase: ${error.message}`)
   return data ? rowToEvent(data as EventRow) : null
@@ -321,7 +395,7 @@ export async function checkInBooking(id: string): Promise<void> {
 
 // ─── Server-side price lookup ───────────────────────────────────────────────
 /**
- * Recompute expectedAmount from the ACTIVE event's own price map.
+ * Recompute expectedAmount from the ACTIVE event's own tier list.
  * NEVER trust a client-sent amount — /api/book calls this instead.
  * Returns null when the tier is unknown or quantity is out of range.
  */
@@ -331,8 +405,8 @@ export async function computeExpectedAmount(
 ): Promise<{ amount: number; event: Event } | null> {
   const event = await getActiveEvent()
   if (!event) return null
-  const unitPrice = event.prices[tier]
-  if (unitPrice === undefined) return null
+  const def = eventTiers(event).find((t) => t.name === tier)
+  if (!def) return null
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) return null
-  return { amount: unitPrice * quantity, event }
+  return { amount: def.price * quantity, event }
 }

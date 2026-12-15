@@ -46,16 +46,37 @@ const sharp = (await import('sharp')).default
 const syntheticEvent = {
   id: '00000000-0000-0000-0000-000000000000',
   slug: 'test',
-  title: 'VEGAS NIGHT',
-  date: '2026-12-31',
-  time: '8:00 PM Onwards',
-  venue: 'TERRA Plates and Pour, Chh. Sambhajinagar',
+  title: 'BOILER ROOM',
+  date: '2026-12-25',
+  time: '7:00 PM Onwards',
+  venue: 'UNAA Sky Bar, Beed Bypass Road, Chh. Sambhajinagar',
   description: 'Synthetic test event',
   phone1: '9923973380',
   phone2: '8180044118',
   posterUrl: '',
-  prices: { 'Couple Pass': 1999, 'Male Pass': 1799, 'Female Pass': 999 },
-  upiId: '9923973380-2@ybl',
+  prices: {
+    'Male Pass': 2000,
+    'Couple Pass': 2500,
+    'Female Pass': 1000,
+    'Standing Table': 20000,
+    'Seating Table': 40000,
+  },
+  tiers: [
+    { name: 'Male Pass', price: 2000, kind: 'entry' },
+    { name: 'Couple Pass', price: 2500, kind: 'entry' },
+    { name: 'Female Pass', price: 1000, kind: 'entry' },
+    { name: 'Standing Table', price: 20000, kind: 'table' },
+    { name: 'Seating Table', price: 40000, kind: 'table' },
+  ],
+  theme: { bg: '#07130D', panel: '#0C2318', gold: '#D4AF37', red: '#C8102E', cream: '#FFF6E3', ink: '#0B1D13' },
+  badgeText: 'FIRST EVER · TICKETS LIVE',
+  coverNote: 'FULL COVER ON ALL PASSES & TABLES · LIMITED AVAILABILITY',
+  brandLine: '[ CSN SIGNATURE EVENTS ® ]',
+  footerLine: 'UPI VERIFIED · PASSES ON WHATSAPP',
+  disclaimer: 'Boiler Room is a themed music party organized purely for entertainment and fun.',
+  footnote: 'Exclusive sound by SUDHANSHU',
+  instagramUrl: 'https://www.instagram.com/csnsignaturevents/',
+  upiId: '9359248812@ybl',
   upiPayeeName: 'CSN Signature Events',
   active: true,
   createdAt: new Date().toISOString(),
@@ -133,6 +154,31 @@ await test('A7. Two passes for different bookings have different QRs', async () 
   assert(!p1.buffer.equals(p2.buffer), 'passes should differ')
 })
 
+await test('A8. Table-tier pass generates and decodes (theme fallback)', async () => {
+  const { buffer, mimeType } = await generatePass({
+    bookingId: 'csn-table0001',
+    name: 'Table Guest',
+    passTier: 'Standing Table',
+    quantity: 1,
+    event: syntheticEvent,
+  })
+  assert(mimeType === 'image/jpeg', 'expected image/jpeg')
+  const meta = await sharp(buffer).metadata()
+  assert(meta.width === 1200 && meta.height === 1500, `expected 1200×1500, got ${meta.width}×${meta.height}`)
+  const jsQR = (await import('jsqr')).default
+  const { data, info } = await sharp(buffer)
+    .resize({ width: 1024, withoutEnlargement: true })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const code = jsQR(new Uint8ClampedArray(data), info.width, info.height, {
+    inversionAttempts: 'attemptBoth',
+  })
+  assert(code?.data, 'QR not decodable from table-tier pass')
+  const v = validateSignedQrPayload(code.data)
+  assert(v.ok && v.bookingId === 'csn-table0001', `decoded QR invalid: ${code.data}`)
+})
+
 console.log('\n══ B. HTTP — API endpoints (dev server) ══\n')
 
 async function getJson(path) {
@@ -144,7 +190,7 @@ await test('B1. GET / — homepage renders', async () => {
   const res = await fetch(BASE + '/')
   const html = await res.text()
   assert(res.status === 200, `expected 200, got ${res.status}`)
-  assert(html.includes('VEGAS NIGHT') || html.includes('CSN'), 'page should mention the event')
+  assert(html.includes('BOILER ROOM') || html.includes('CSN'), 'page should mention the event')
 })
 
 await test('B2. GET /api/event — responds (event or clean 503 when DB unset)', async () => {
@@ -153,16 +199,19 @@ await test('B2. GET /api/event — responds (event or clean 503 when DB unset)',
   assert(body && typeof body.ok === 'boolean', 'body should have ok field')
   if (body?.event) {
     const e = body.event
-    assert(e.title === 'VEGAS NIGHT', `title should be VEGAS NIGHT, got "${e.title}"`)
-    assert(e.prices['Couple Pass'] === 1999, 'Couple Pass should be 1999')
-    assert(e.prices['Male Pass'] === 1799, 'Male Pass should be 1799')
-    assert(e.prices['Female Pass'] === 999, 'Female Pass should be 999')
-    assert(e.upiId === '9923973380-2@ybl', 'UPI id mismatch')
+    assert(e.title === 'BOILER ROOM', `title should be BOILER ROOM, got "${e.title}"`)
+    assert(e.prices['Male Pass'] === 2000, 'Male Pass should be 2000')
+    assert(e.prices['Couple Pass'] === 2500, 'Couple Pass should be 2500')
+    assert(e.prices['Female Pass'] === 1000, 'Female Pass should be 1000')
+    assert(e.prices['Standing Table'] === 20000, 'Standing Table should be 20000')
+    assert(e.prices['Seating Table'] === 40000, 'Seating Table should be 40000')
+    assert(Array.isArray(e.tiers) && e.tiers.length === 5, 'tiers array with 5 tiers')
+    assert(e.upiId === '9359248812@ybl', 'UPI id mismatch')
   }
 })
 
 await test('B3. GET /api/qr — 300×300 PNG UPI QR', async () => {
-  const res = await fetch(`${BASE}/api/qr?pa=9923973380-2@ybl&am=3998`)
+  const res = await fetch(`${BASE}/api/qr?pa=9359248812@ybl&am=4000`)
   assert(res.status === 200, `expected 200, got ${res.status}`)
   assert(res.headers.get('content-type') === 'image/png', 'expected image/png')
   const buf = Buffer.from(await res.arrayBuffer())
@@ -177,13 +226,13 @@ await test('B4. GET /api/qr — rejects bad params', async () => {
   assert(r2.status === 400, 'non-numeric amount → 400')
 })
 
-await test('B5. GET /api/qr — QR content is the upi:// deep link', async () => {
-  const res = await fetch(`${BASE}/api/qr?pa=9923973380-2@ybl&am=999`)
+  await test('B5. GET /api/qr — QR content is the upi:// deep link', async () => {
+  const res = await fetch(`${BASE}/api/qr?pa=9359248812@ybl&am=999`)
   const buf = Buffer.from(await res.arrayBuffer())
   const jsQR = (await import('jsqr')).default
   const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true })
   const code = jsQR(new Uint8ClampedArray(data), info.width, info.height)
-  assert(code?.data?.includes('upi://pay?pa=9923973380-2%40ybl'), `QR content wrong: ${code?.data}`)
+  assert(code?.data?.includes('upi://pay?pa=9359248812%40ybl'), `QR content wrong: ${code?.data}`)
   assert(code?.data?.includes('am=999'), 'amount missing in QR')
 })
 
@@ -231,14 +280,19 @@ if (!hasDb) {
 } else {
   const db = await import('../src/lib/db.ts')
 
-  await test('C1. getActiveEvent returns Vegas Night with correct tiers', async () => {
+  await test('C1. getActiveEvent returns Boiler Room with correct tiers', async () => {
     const e = await db.getActiveEvent()
     assert(e, 'no active event')
-    assert(e.title === 'VEGAS NIGHT', `title: ${e.title}`)
-    assert(e.prices['Couple Pass'] === 1999, 'couple price')
-    assert(e.prices['Male Pass'] === 1799, 'male price')
-    assert(e.prices['Female Pass'] === 999, 'female price')
-    assert(e.upiId === '9923973380-2@ybl', 'upi id')
+    assert(e.title === 'BOILER ROOM', `title: ${e.title}`)
+    assert(e.prices['Male Pass'] === 2000, 'male price')
+    assert(e.prices['Couple Pass'] === 2500, 'couple price')
+    assert(e.prices['Female Pass'] === 1000, 'female price')
+    assert(e.prices['Standing Table'] === 20000, 'standing table price')
+    assert(e.prices['Seating Table'] === 40000, 'seating table price')
+    assert(e.upiId === '9359248812@ybl', 'upi id')
+    const tiers = db.eventTiers(e)
+    assert(tiers.length === 5, '5 tiers')
+    assert(tiers.some((t) => t.kind === 'table'), 'table tier present')
   })
 
   const TEST_UTR = String(Date.now()).slice(-12)
@@ -248,14 +302,14 @@ if (!hasDb) {
       eventId: (await db.getActiveEvent()).id,
       name: 'Test',
       phone: '9876543210',
-      passTier: 'Couple Pass',
+      passTier: 'Male Pass',
       quantity: 2,
-      expectedAmount: 3998,
+      expectedAmount: 4000,
       utr: TEST_UTR,
     })
     const fetched = await db.getBookingById(b.id)
     assert(fetched?.status === 'PENDING', 'status should be PENDING')
-    assert(fetched?.expectedAmount === 3998, 'amount mismatch')
+    assert(fetched?.expectedAmount === 4000, 'amount mismatch')
     globalThis.__bookingId = b.id
   })
 
@@ -268,7 +322,7 @@ if (!hasDb) {
         phone: '9876543211',
         passTier: 'Female Pass',
         quantity: 1,
-        expectedAmount: 999,
+        expectedAmount: 1000,
         utr: TEST_UTR,
       })
     } catch (e) {

@@ -50,6 +50,7 @@ import {
   getAllBookings,
   getLatestEvent,
   getActiveEvent,
+  getEventById,
   setEventActive,
   updateBookingStatus,
   markPassIssued,
@@ -102,7 +103,7 @@ export async function POST(req: Request) {
 export async function GET() {
   return NextResponse.json({
     ok: true,
-    message: 'ELITE Events Telegram webhook is live.',
+    message: 'CSN Events Telegram webhook is live.',
     configured: Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim()),
   })
 }
@@ -175,12 +176,13 @@ async function handleApprove(
     return
   }
 
-  // We need the event for the pass background — bookings are tied to an
-  // event, and the pass uses that event's poster. Look it up by event id
-  // via the latest/active event (single-event setup: same event).
-  const event = await getActiveEvent()
+  // We need the event for the pass background — the pass belongs to the
+  // event the booking was made against, so look it up by id. This keeps
+  // pass generation working even after the event was closed (/eventclose)
+  // or a newer event went live.
+  const event = await getEventById(booking.eventId)
   if (!event) {
-    await sendMessage(adminChatId, '❌ No active event found — cannot generate a pass.')
+    await sendMessage(adminChatId, '❌ The event for this booking no longer exists — cannot generate a pass.')
     return
   }
 
@@ -285,9 +287,9 @@ async function handleRegenerate(
     return
   }
 
-  const event = await getActiveEvent()
+  const event = await getEventById(booking.eventId)
   if (!event) {
-    await sendMessage(adminChatId, '❌ No active event found — cannot regenerate.')
+    await sendMessage(adminChatId, '❌ The event for this booking no longer exists — cannot regenerate.')
     return
   }
 
@@ -373,7 +375,7 @@ async function handleTextCommand(msg: NonNullable<TelegramUpdate['message']>) {
         const activeEvent = await getActiveEvent()
         await sendMessage(
           chatId,
-          `📊 <b>Vegas Night Status</b>\n\n` +
+          `📊 <b>Booking Status</b>\n\n` +
             (activeEvent
               ? `Event: <b>${escapeHtml(activeEvent.title)}</b> (${activeEvent.active ? 'OPEN' : 'CLOSED'})\n\n`
               : '⚠️ No active event\n\n') +
@@ -450,7 +452,7 @@ async function handleTextCommand(msg: NonNullable<TelegramUpdate['message']>) {
 }
 
 const HELP_TEXT =
-  '🤖 <b>ELITE Events Bot</b> (CSN Signature)\n\n' +
+  '🤖 <b>CSN Events Bot</b>\n\n' +
   'Commands:\n' +
   '• /status — bookings by status + approved revenue\n' +
   '• /eventclose — hide the latest event, reject new bookings\n' +
@@ -507,7 +509,7 @@ async function handleGateScan(chatId: number, qrText: string) {
   if (!validation.ok || !validation.bookingId) {
     await sendMessage(
       chatId,
-      `🔴 <b>INVALID</b>\nThis QR doesn't look like a Vegas Night pass. Reason: ${validation.error}`
+      `🔴 <b>INVALID</b>\nThis QR doesn't look like a valid event pass. Reason: ${validation.error}`
     )
     return
   }

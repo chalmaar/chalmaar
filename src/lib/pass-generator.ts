@@ -150,6 +150,12 @@ function wrapText(text: string, maxChars: number): string[] {
 /** Dark designed fallback background with the event title (when no poster). */
 function buildFallbackBackground(event: Event): Buffer {
   const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+  // Per-event palette (theme jsonb) with tasteful defaults.
+  const gold = event.theme?.gold || '#c9a84c'
+  const cream = event.theme?.cream || '#FFFBEA'
+  const bg1 = event.theme?.bg || '#1a1a2e'
+  const bg2 = event.theme?.panel || '#0f0f1e'
+  const bg3 = event.theme?.red || '#2d1b3d'
   const d = new Date(event.date)
   const prettyDate = isNaN(d.getTime())
     ? event.date
@@ -164,23 +170,23 @@ function buildFallbackBackground(event: Event): Buffer {
   const svg = `<svg width="${PASS_W}" height="${PASS_H}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#1a1a2e"/>
-        <stop offset="0.5" stop-color="#0f0f1e"/>
-        <stop offset="1" stop-color="#2d1b3d"/>
+        <stop offset="0" stop-color="${bg1}"/>
+        <stop offset="0.5" stop-color="${bg2}"/>
+        <stop offset="1" stop-color="${bg3}"/>
       </linearGradient>
     </defs>
     <rect width="${PASS_W}" height="${PASS_H}" fill="url(#bg)"/>
-    <rect x="24" y="24" width="${PASS_W - 48}" height="${PASS_H - 48}" fill="none" stroke="#c9a84c" stroke-width="3" rx="16"/>
-    <text x="600" y="400" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="72" font-weight="bold" fill="#c9a84c" letter-spacing="4">
+    <rect x="24" y="24" width="${PASS_W - 48}" height="${PASS_H - 48}" fill="none" stroke="${gold}" stroke-width="3" rx="16"/>
+    <text x="600" y="400" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="72" font-weight="bold" fill="${gold}" letter-spacing="4">
       ${tspans}
     </text>
-    <text x="600" y="640" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="46" fill="#FFFBEA">
+    <text x="600" y="640" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="46" fill="${cream}">
       ${escapeXml(prettyDate)}
     </text>
-    <text x="600" y="700" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="rgba(255,251,234,0.8)">
+    <text x="600" y="700" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="${cream}" opacity="0.8">
       ${escapeXml(event.time)}
     </text>
-    <text x="600" y="810" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" fill="rgba(255,251,234,0.75)">
+    <text x="600" y="810" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" fill="${cream}" opacity="0.75">
       ${escapeXml(event.venue)}
     </text>
   </svg>`

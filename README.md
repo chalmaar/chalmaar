@@ -1,60 +1,69 @@
-# 777 Vegas Night — ELITE EVENTS × CSN Signature
+# CSN Signature Events — Booking Site
 
-Ticketing + Telegram approval workflow for 777 Vegas Night — Saturday,
-12 December 2026 at TERRA, Chh. Sambhajinagar. Presented by ELITE EVENTS
-in association with CSN Signature Events. Guests book on the site, pay via UPI,
-submit their UTR;
-the admin approves in Telegram; passes are generated with signed QR codes and
-checked in at the gate by scanning the pass photo.
+Ticketing site for CSN Signature Events parties: pass sales with UPI payment,
+UTR verification, Telegram-approved passes with signed QR gate check-in.
+
+**Live:** https://elitevents.vercel.app · **Current event:** BOILER ROOM — Fri 25 Dec 2026, 7:00 PM, UNAA Sky Bar
 
 ## Stack
 
-- **Next.js 16** (App Router, no Tailwind — plain CSS)
-- **Supabase** (Postgres + Storage) — see `supabase/schema.sql`
-- **Telegram Bot API** — approval workflow + gate scanner
-- **sharp + qrcode + jsqr** — pass generation / QR decode
+- Next.js 16 (App Router) + TypeScript, plain CSS (no Tailwind)
+- Supabase (Postgres + Storage) — `events` + `bookings` tables, RLS on
+- Telegram Bot API — admin approval flow + gate-scan check-in
+- HMAC-signed pass QR codes (`QR_SIGNING_SECRET`)
 
-## API
+## How to run a NEW event — no code changes needed
 
-| Route | What it does |
-| --- | --- |
-| `GET /api/event` | Active event (poster URL, tiers, UPI ID) |
-| `GET /api/qr?pa=&am=` | 300×300 PNG UPI payment QR |
-| `POST /api/book` | Create booking `{name, phone, passTier, quantity, utr}` — server recomputes the amount |
-| `POST /api/telegram` | Telegram webhook: Approve/Reject buttons, `/status`, `/eventclose`, `/eventopen`, `/regenerate`, photo QR check-in |
-| `GET /api/pass/<id>?sig=` | HMAC-signed pass JPEG (APPROVED bookings only) |
-| `GET /api/test-pass` | Debug: generate a pass for a fake booking |
+Everything per-event lives in the `events` database row. For a new event:
 
-## Telegram commands
+1. **Edit the seed** at the bottom of `supabase/schema.sql` (or copy the block
+   and change the slug): title, date, time, venue, description, phones,
+   `prices` + `tiers` (entry and/or table tiers), `badge_text`, `cover_note`,
+   `brand_line`, `footer_line`, `disclaimer`, `footnote`, `instagram_url`,
+   `theme` colors, `upi_id`, `upi_payee_name`.
+2. **Run it** in Supabase → SQL Editor. It closes the previous event and
+   inserts/updates the new one (idempotent, safe to re-run).
+3. **Upload the poster** to Storage → `posters` bucket (4:5 JPEG), then run
+   `supabase/set-poster.sql` with the copied public URL.
+
+The site, share previews, payment QR, passes and Telegram messages all pick
+the new event up immediately — no deploy, no GitHub push.
+
+Fix a typo? Edit the seed values and re-run the SQL — `poster_url` and the
+`active` flag are never overwritten by the upsert.
+
+## Local development
+
+```bash
+cp .env.example .env      # fill in the keys (Supabase, Telegram, QR secret)
+npm install
+npm run dev               # http://localhost:3000
+npm run typecheck
+npm test                  # unit + HTTP tests (DB tests need Supabase keys)
+```
+
+Without Supabase keys the page shows the built-in fallback (display only) and
+DB tests are skipped.
+
+## Deploy (Vercel)
+
+Project name `elitevents` → https://elitevents.vercel.app. Environment
+variables from `.env.example` (all 7), then re-register the Telegram webhook:
 
 ```
-/status              bookings by status + approved revenue
-/eventclose          hide latest event, reject new bookings
-/eventopen           reopen latest event (works after close)
-/regenerate <id>     reissue a pass
-[photo]              scan a guest pass QR → check-in
+https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://elitevents.vercel.app/api/telegram&secret_token=<TELEGRAM_WEBHOOK_SECRET>
 ```
 
-## Setup
+## Admin bot commands
 
-1. **Supabase**: create a project, run `supabase/schema.sql` in the SQL
-   editor, upload the poster to the `posters` bucket, put its public URL in
-   the seeded event row.
-2. **Env vars** (Vercel → Settings → Environment Variables, or `.env` locally
-   — see `.env.example`):
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `QR_SIGNING_SECRET`
-   - `TELEGRAM_BOT_TOKEN`
-   - `TELEGRAM_ADMIN_CHAT_ID`
-   - optional: `TELEGRAM_WEBHOOK_SECRET`, `PUBLIC_URL`
-3. **Deploy** to Vercel, then re-register the webhook:
-   `https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<domain>/api/telegram&secret_token=<TELEGRAM_WEBHOOK_SECRET>`
-4. Verify: `GET /api/test-pass` renders a pass; `/api/event` returns the event.
+- `/status` — bookings by status + approved revenue
+- `/eventclose` / `/eventopen` — hide/reopen the latest event
+- `/regenerate <bookingId>` — reissue a pass
+- Send a photo of a guest's QR at the gate → check-in
 
-## Tests
+## Security notes
 
-```
-npm test        # 15-scenario suite (needs .env with real keys for DB tests)
-```
+- Prices and UPI ID are server-side only; `/api/book` recomputes the amount.
+- UTR uniqueness is enforced at the DB level (replay protection).
+- Pass URLs and QR payloads are HMAC-signed (`QR_SIGNING_SECRET`).
+- RLS is on with zero public policies; only the service role key (server-side) reads.

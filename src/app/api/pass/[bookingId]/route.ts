@@ -13,7 +13,7 @@
 
 import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
-import { getBookingById, getActiveEvent } from '@/lib/db'
+import { getBookingById, getEventById } from '@/lib/db'
 import { generatePass, signBookingId } from '@/lib/pass-generator'
 
 export const runtime = 'nodejs'
@@ -46,9 +46,11 @@ export async function GET(
       return NextResponse.json({ ok: false, error: 'NOT_APPROVED' }, { status: 403 })
     }
 
-    const event = await getActiveEvent()
+    // The pass belongs to the event the booking was made against — look it
+    // up by id so passes keep working after the event is closed or superseded.
+    const event = await getEventById(booking.eventId)
     if (!event) {
-      return NextResponse.json({ ok: false, error: 'NO_ACTIVE_EVENT' }, { status: 503 })
+      return NextResponse.json({ ok: false, error: 'EVENT_NOT_FOUND' }, { status: 503 })
     }
 
     const { buffer, mimeType } = await generatePass({
