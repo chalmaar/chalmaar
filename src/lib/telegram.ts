@@ -258,16 +258,8 @@ export function approveRejectKeyboard(bookingId: string): { inline_keyboard: Inl
   }
 }
 
-export function whatsappShareKeyboard(
-  phone: string,
-  passUrl?: string
-): { inline_keyboard: InlineKeyboard } {
-  // wa.me URL — pre-fills the guest's phone + a text message.
-  // The admin forwards the pass photo from Telegram into the WhatsApp chat.
-  // Deliberately event-agnostic — works for every event without code edits.
-  const messageText = passUrl
-    ? `Hi, here's your event pass. Show this at the gate: ${passUrl}`
-    : `Hi, your pass is approved! Please show the attached pass image at the gate. See you at the event!`
+export function whatsappShareKeyboard(phone: string, passUrl?: string): { inline_keyboard: InlineKeyboard } {
+  const messageText = "Hi, your pass is approved! Please show the attached pass image at the gate. See you at the event 🎉"
   const text = encodeURIComponent(messageText)
   return {
     inline_keyboard: [
