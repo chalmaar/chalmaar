@@ -48,14 +48,12 @@ export function getSupabaseAdmin(): SupabaseClient {
 }
 
 // ─── Types ──────────────────────────────────────────────────────────────────
-/** One sellable tier. kind='entry' for passes, 'table' for table bookings. */
 export interface TierDef {
   name: string
   price: number
   kind: 'entry' | 'table'
 }
 
-/** Per-event palette — drives the site + pass fallback without code edits. */
 export interface EventTheme {
   bg?: string
   panel?: string
@@ -121,7 +119,6 @@ interface EventRow {
   created_at: string
 }
 
-/** Safely turn any JSONB shape into [{ src, alt }] */
 function normalizePosters(raw: unknown): { src: string; alt: string }[] {
   if (!raw) return []
   let arr: unknown = raw
@@ -189,9 +186,10 @@ function rowToEvent(r: EventRow): Event {
 }
 
 /**
- * Rewrite Supabase Storage poster URLs to signed URLs using the service role.
- * Works for both private and public buckets and tries the `posters` bucket as
- * a fallback if the original bucket cannot sign (e.g. bucket name mismatch).
+ * Sign poster URLs for private buckets. Skips URLs that are already public
+ * (`/storage/v1/object/public/...`) — those are CDN-served and need no
+ * signature. Removing them from the signing set cuts one full network
+ * round-trip off every page load.
  */
 async function signEventPosters(event: Event): Promise<Event> {
   try {
@@ -209,6 +207,10 @@ async function signEventPosters(event: Event): Promise<Event> {
     const parsed: { original: string; bucket: string; path: string }[] = []
     for (const src of urlsToSign) {
       const cleanSrc = src.split('?')[0]
+
+      // Public CDN URL — nothing to sign, skip it.
+      if (cleanSrc.includes('/storage/v1/object/public/')) continue
+
       const m = cleanSrc.match(
         /\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/(.+)$/
       )
@@ -223,6 +225,8 @@ async function signEventPosters(event: Event): Promise<Event> {
       path = path.replace(/^\/+/, '')
       parsed.push({ original: src, bucket, path })
     }
+
+    // All URLs are public — return the event untouched (fast path).
     if (parsed.length === 0) return event
 
     const byBucket = new Map<string, { original: string; path: string }[]>()
@@ -249,7 +253,6 @@ async function signEventPosters(event: Event): Promise<Event> {
         }
       }
 
-      // Fallback: try the "posters" bucket if signing failed / returned nothing
       if (signedPaths.size === 0 && bucket !== 'posters') {
         const fallbackRes = await db.storage
           .from('posters')
@@ -292,10 +295,6 @@ async function signEventPosters(event: Event): Promise<Event> {
   }
 }
 
-/**
- * Ordered sellable tiers: the `tiers` jsonb column when present, otherwise
- * derived from the legacy `prices` map (kind='entry').
- */
 export function eventTiers(event: Event): TierDef[] {
   if (event.tiers && event.tiers.length > 0) return event.tiers
   return Object.entries(event.prices).map(([name, price]) => ({
