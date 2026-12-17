@@ -1,11 +1,40 @@
-import HomeClient, { type EventConfig } from './home-client'
+import HomeClient from './home-client'
 import { getActiveEvent, eventTiers } from '../lib/db'
 
-// ISR: rebuild the HTML at most once per 60 seconds.
 export const revalidate = 60
 
+type InitialEvent = {
+  title: string
+  date: string
+  time: string
+  venue: string
+  description: string
+  phone1: string
+  phone2: string | null
+  posterUrl: string
+  posters: { src: string; alt: string }[]
+  tiers: { name: string; price: number; kind: 'entry' | 'table' }[]
+  upiId: string
+  upiPayeeName: string
+  badgeText: string | null
+  coverNote: string | null
+  brandLine: string | null
+  footerLine: string | null
+  disclaimer: string | null
+  footnote: string | null
+  instagramUrl: string | null
+  theme: {
+    bg?: string
+    panel?: string
+    gold?: string
+    red?: string
+    cream?: string
+    ink?: string
+  } | null
+}
+
 export default async function Page() {
-  let initialEvent: EventConfig | null = null
+  let initialEvent: InitialEvent | null = null
 
   try {
     const event = await getActiveEvent()
@@ -33,9 +62,7 @@ export default async function Page() {
         theme: event.theme,
       }
     }
-    // If event is null → initialEvent stays null → HomeClient shows "House Closed".
   } catch {
-    // DB unreachable — treat as no active event (safer than showing stale data).
     initialEvent = null
   }
 
