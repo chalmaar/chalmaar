@@ -25,7 +25,7 @@ interface PosterItem {
   alt: string
 }
 
-interface EventConfig {
+export interface EventConfig {
   title: string
   date: string
   time: string
@@ -48,7 +48,7 @@ interface EventConfig {
   theme?: Theme | null
 }
 
-// ─── Fallback config (shown while fetching /api/event, or if fetch fails) ────
+// ─── Fallback config (only used if the server didn't pass initialEvent) ────
 const FALLBACK_CONFIG: EventConfig = {
   title: 'BOILER ROOM',
   date: '2026-12-25',
@@ -116,7 +116,6 @@ function inr(n: number) {
   return '₹' + Number(n).toLocaleString('en-IN')
 }
 
-/** Safely parse posters from array, stringified JSON, or object items. */
 function parsePosters(raw: unknown, fallbackTitle: string): PosterItem[] {
   if (!raw) return []
   let arr: unknown = raw
@@ -152,14 +151,20 @@ function parsePosters(raw: unknown, fallbackTitle: string): PosterItem[] {
 
 type StatusKind = 'error' | 'success' | 'info'
 
-export default function HomeClient() {
+export default function HomeClient({
+  initialEvent,
+}: {
+  initialEvent?: EventConfig | null
+}) {
   const [isDesktop, setIsDesktop] = useState(false)
   const [isTablet, setIsTablet] = useState(false)
 
-  const [EVENT, setEVENT] = useState<EventConfig>(FALLBACK_CONFIG)
-  const [eventClosed, setEventClosed] = useState(false)
+  // If server passed initialEvent (object OR null), use it. Otherwise fall
+  // back to FALLBACK_CONFIG and fetch /api/event on mount.
+  const [EVENT, setEVENT] = useState<EventConfig>(initialEvent ?? FALLBACK_CONFIG)
+  const [eventClosed, setEventClosed] = useState(initialEvent === null)
 
-  // ─── Poster list (always derived fresh from EVENT) ──────────────────────────
+  // ─── Poster list (derived fresh from EVENT) ─────────────────────────────────
   const POSTERS: PosterItem[] = (() => {
     const parsed = parsePosters(EVENT.posters, EVENT.title)
     if (parsed.length > 0) return parsed
@@ -170,7 +175,6 @@ export default function HomeClient() {
 
   const [posterIdx, setPosterIdx] = useState(0)
 
-  // Auto-advance carousel
   useEffect(() => {
     if (POSTERS.length <= 1) return
     const t = setInterval(() => {
@@ -179,7 +183,6 @@ export default function HomeClient() {
     return () => clearInterval(t)
   }, [POSTERS.length])
 
-  // Keep index in bounds when poster list changes
   useEffect(() => {
     if (POSTERS.length === 0) {
       if (posterIdx !== 0) setPosterIdx(0)
@@ -188,7 +191,6 @@ export default function HomeClient() {
     }
   }, [POSTERS.length, posterIdx])
 
-  // Responsive viewport flags
   useEffect(() => {
     const update = () => {
       setIsDesktop(window.innerWidth >= 1024)
@@ -199,8 +201,10 @@ export default function HomeClient() {
     return () => window.removeEventListener('resize', update)
   }, [])
 
-  // Fetch live event from /api/event
+  // Only fetch from the API if the server did NOT pass initialEvent.
   useEffect(() => {
+    if (initialEvent !== undefined) return
+
     fetch('/api/event')
       .then((r) => r.json())
       .then((j) => {
@@ -252,9 +256,8 @@ export default function HomeClient() {
       .catch(() => {
         /* keep fallback config */
       })
-  }, [])
+  }, [initialEvent])
 
-  // Palette
   const T = {
     bg: EVENT.theme?.bg || '#141414',
     panel: EVENT.theme?.panel || '#1a1a1a',
@@ -264,7 +267,6 @@ export default function HomeClient() {
     ink: EVENT.theme?.ink || '#141414',
   }
 
-  // Booking form state
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [tier, setTier] = useState('')
@@ -691,6 +693,7 @@ export default function HomeClient() {
           {POSTERS.length > 0 && (
             <div
               style={{
+                flexShrink: 0,          // ← prevents desktop flex collapse
                 position: 'relative',
                 border: `1px solid ${hexAlpha(T.cream, 0.15)}`,
                 borderRadius: '24px',
@@ -847,6 +850,7 @@ export default function HomeClient() {
           {/* ═══ EVENT DETAILS CARD ═══ */}
           <div
             style={{
+              flexShrink: 0,
               border: `1px solid ${hexAlpha(T.cream, 0.15)}`,
               borderRadius: '24px',
               boxShadow: '0 16px 32px -8px rgba(0, 0, 0, 0.4)',
@@ -1043,6 +1047,7 @@ export default function HomeClient() {
           <div
             id="booking"
             style={{
+              flexShrink: 0,
               border: `1px solid ${T.red}`,
               borderRadius: '24px',
               boxShadow: `0 16px 32px -8px ${hexAlpha(T.red, 0.35)}`,
@@ -1427,6 +1432,7 @@ export default function HomeClient() {
           {/* FOOTER STRIP */}
           <div
             style={{
+              flexShrink: 0,
               display: 'flex',
               flexDirection: 'column',
               gap: '6px',
