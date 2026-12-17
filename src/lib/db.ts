@@ -86,6 +86,7 @@ export interface Event {
   phone1: string
   phone2: string | null
   posterUrl: string
+  posters: { src: string; alt: string }[]
   prices: Record<string, number>
   tiers: TierDef[] | null
   theme: EventTheme | null
@@ -113,6 +114,7 @@ interface EventRow {
   phone1: string
   phone2: string | null
   poster_url: string
+  posters?: { src: string; alt: string }[] | null
   prices: Record<string, number>
   tiers?: TierDef[] | null
   theme?: EventTheme | null
@@ -141,6 +143,7 @@ function rowToEvent(r: EventRow): Event {
     phone1: r.phone1,
     phone2: r.phone2 ?? null,
     posterUrl: r.poster_url,
+    posters: r.posters ?? [],
     prices: r.prices || {},
     tiers: r.tiers ?? null,
     theme: r.theme ?? null,
