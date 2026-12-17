@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type CSSProperties } from 'react'
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 
-// ─── Types (mirror of the server Event shape, display-only) ──────────────────
+// ─── Types ───────────────────────────────────────────────────────────────────
 interface Tier {
   name: string
   price: number
@@ -20,6 +20,11 @@ interface Theme {
   ink?: string
 }
 
+interface PosterItem {
+  src: string
+  alt: string
+}
+
 interface EventConfig {
   title: string
   date: string
@@ -29,7 +34,7 @@ interface EventConfig {
   phone1: string
   phone2?: string | null
   posterUrl: string
-  posters?: { src: string; alt: string }[]
+  posters?: PosterItem[]
   tiers: Tier[]
   upiId: string
   upiPayeeName: string
@@ -44,7 +49,6 @@ interface EventConfig {
 }
 
 // ─── Fallback config (shown while fetching /api/event, or if fetch fails) ────
-// SECURITY: display only — the server recomputes prices on /api/book.
 const FALLBACK_CONFIG: EventConfig = {
   title: 'BOILER ROOM',
   date: '2026-12-25',
@@ -112,6 +116,40 @@ function inr(n: number) {
   return '₹' + Number(n).toLocaleString('en-IN')
 }
 
+/** Safely parse posters from array, stringified JSON, or object items. */
+function parsePosters(raw: unknown, fallbackTitle: string): PosterItem[] {
+  if (!raw) return []
+  let arr: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      arr = JSON.parse(raw)
+    } catch {
+      return []
+    }
+  }
+  if (!Array.isArray(arr)) return []
+
+  const out: PosterItem[] = []
+  for (const item of arr) {
+    if (typeof item === 'string') {
+      const src = item.trim()
+      if (src) out.push({ src, alt: `${fallbackTitle} poster` })
+    } else if (item && typeof item === 'object') {
+      const obj = item as Record<string, unknown>
+      const rawSrc = obj.src ?? obj.url ?? obj.posterUrl ?? obj.image ?? ''
+      const rawAlt = obj.alt ?? obj.title ?? `${fallbackTitle} poster`
+      const src = typeof rawSrc === 'string' ? rawSrc.trim() : ''
+      if (src) {
+        out.push({
+          src,
+          alt: typeof rawAlt === 'string' && rawAlt.trim() ? rawAlt.trim() : `${fallbackTitle} poster`,
+        })
+      }
+    }
+  }
+  return out
+}
+
 type StatusKind = 'error' | 'success' | 'info'
 
 export default function HomeClient() {
@@ -121,35 +159,27 @@ export default function HomeClient() {
   const [EVENT, setEVENT] = useState<EventConfig>(FALLBACK_CONFIG)
   const [eventClosed, setEventClosed] = useState(false)
 
-  // Normalised poster list — filters out empty/invalid entries
-  const POSTERS = (() => {
-    const fromArray = (EVENT.posters || [])
-      .filter(
-        (p): p is { src: string; alt: string } =>
-          Boolean(p && typeof p.src === 'string' && p.src.trim())
-      )
-      .map((p) => ({
-        src: p.src.trim(),
-        alt: p.alt || `${EVENT.title} poster`,
-      }))
-    if (fromArray.length > 0) return fromArray
-    if (EVENT.posterUrl && EVENT.posterUrl.trim()) {
-      return [{ src: EVENT.posterUrl.trim(), alt: `${EVENT.title} poster` }]
-    }
+  // ─── Poster list (always derived fresh from EVENT) ──────────────────────────
+  const POSTERS: PosterItem[] = (() => {
+    const parsed = parsePosters(EVENT.posters, EVENT.title)
+    if (parsed.length > 0) return parsed
+    const single = typeof EVENT.posterUrl === 'string' ? EVENT.posterUrl.trim() : ''
+    if (single) return [{ src: single, alt: `${EVENT.title} poster` }]
     return []
   })()
 
   const [posterIdx, setPosterIdx] = useState(0)
 
+  // Auto-advance carousel
   useEffect(() => {
     if (POSTERS.length <= 1) return
-    const t = setInterval(
-      () => setPosterIdx((i) => (i + 1) % POSTERS.length),
-      4500
-    )
+    const t = setInterval(() => {
+      setPosterIdx((i) => (i + 1) % POSTERS.length)
+    }, 4500)
     return () => clearInterval(t)
   }, [POSTERS.length])
 
+  // Keep index in bounds when poster list changes
   useEffect(() => {
     if (POSTERS.length === 0) {
       if (posterIdx !== 0) setPosterIdx(0)
@@ -158,6 +188,7 @@ export default function HomeClient() {
     }
   }, [POSTERS.length, posterIdx])
 
+  // Responsive viewport flags
   useEffect(() => {
     const update = () => {
       setIsDesktop(window.innerWidth >= 1024)
@@ -168,25 +199,16 @@ export default function HomeClient() {
     return () => window.removeEventListener('resize', update)
   }, [])
 
+  // Fetch live event from /api/event
   useEffect(() => {
     fetch('/api/event')
       .then((r) => r.json())
       .then((j) => {
         if (j.ok && j.event) {
           const e = j.event
-          const fetchedPosters = Array.isArray(e.posters)
-            ? e.posters
-                .filter(
-                  (p: any) =>
-                    p && typeof p.src === 'string' && p.src.trim().length > 0
-                )
-                .map((p: any) => ({
-                  src: String(p.src).trim(),
-                  alt: String(p.alt || `${e.title} poster`),
-                }))
-            : []
+          const fetchedPosters = parsePosters(e.posters, e.title || 'Event')
           const fetchedPosterUrl =
-            typeof e.posterUrl === 'string' ? e.posterUrl : ''
+            typeof e.posterUrl === 'string' ? e.posterUrl.trim() : ''
 
           setEVENT({
             title: e.title,
@@ -232,6 +254,7 @@ export default function HomeClient() {
       })
   }, [])
 
+  // Palette
   const T = {
     bg: EVENT.theme?.bg || '#141414',
     panel: EVENT.theme?.panel || '#1a1a1a',
@@ -241,6 +264,7 @@ export default function HomeClient() {
     ink: EVENT.theme?.ink || '#141414',
   }
 
+  // Booking form state
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [tier, setTier] = useState('')
@@ -467,6 +491,8 @@ export default function HomeClient() {
     )
   }
 
+  const activeIdx = POSTERS.length > 0 && posterIdx < POSTERS.length ? posterIdx : 0
+
   return (
     <div
       className="bg-pattern"
@@ -661,7 +687,7 @@ export default function HomeClient() {
             overflow: isDesktop ? 'auto' : 'visible',
           }}
         >
-          {/* POSTER CAROUSEL */}
+          {/* ═══ POSTER CAROUSEL ═══ */}
           {POSTERS.length > 0 && (
             <div
               style={{
@@ -671,6 +697,7 @@ export default function HomeClient() {
                 boxShadow: '0 16px 32px -8px rgba(0, 0, 0, 0.4)',
                 background: T.panel,
                 overflow: 'hidden',
+                padding: '10px',
               }}
             >
               <div
@@ -678,8 +705,6 @@ export default function HomeClient() {
                   position: 'relative',
                   width: '100%',
                   height: isDesktop ? '520px' : '420px',
-                  padding: '10px',
-                  boxSizing: 'border-box',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -690,8 +715,8 @@ export default function HomeClient() {
                     key={`${p.src}-${i}`}
                     src={p.src}
                     alt={p.alt}
+                    loading={i === 0 ? 'eager' : 'lazy'}
                     onError={() => {
-                      // Keep container height; log for debugging
                       console.error('Poster failed to load:', p.src)
                     }}
                     style={{
@@ -701,7 +726,7 @@ export default function HomeClient() {
                       height: 'auto',
                       objectFit: 'contain',
                       borderRadius: '16px',
-                      display: i === posterIdx ? 'block' : 'none',
+                      display: i === activeIdx ? 'block' : 'none',
                     }}
                   />
                 ))}
@@ -789,7 +814,7 @@ export default function HomeClient() {
                           height: '7px',
                           borderRadius: '999px',
                           background:
-                            i === posterIdx ? T.gold : hexAlpha(T.cream, 0.4),
+                            i === activeIdx ? T.gold : hexAlpha(T.cream, 0.4),
                           border: 'none',
                           cursor: 'pointer',
                           padding: 0,
@@ -812,14 +837,14 @@ export default function HomeClient() {
                       zIndex: 2,
                     }}
                   >
-                    {posterIdx + 1} / {POSTERS.length}
+                    {activeIdx + 1} / {POSTERS.length}
                   </div>
                 </>
               )}
             </div>
           )}
 
-          {/* EVENT DETAILS */}
+          {/* ═══ EVENT DETAILS CARD ═══ */}
           <div
             style={{
               border: `1px solid ${hexAlpha(T.cream, 0.15)}`,
@@ -1014,7 +1039,7 @@ export default function HomeClient() {
             </div>
           </div>
 
-          {/* BOOKING FORM */}
+          {/* ═══ BOOKING FORM ═══ */}
           <div
             id="booking"
             style={{
@@ -1399,6 +1424,7 @@ export default function HomeClient() {
             </div>
           </div>
 
+          {/* FOOTER STRIP */}
           <div
             style={{
               display: 'flex',
@@ -1460,7 +1486,7 @@ function hexAlpha(hex: string, alpha: number): string {
 
 type Pal = { gold: string; red: string; cream: string; ink: string }
 
-const navBtnStyle = (bg: string): React.CSSProperties => ({
+const navBtnStyle = (bg: string): CSSProperties => ({
   fontFamily: '"IBM Plex Mono", monospace',
   fontSize: '10px',
   fontWeight: 600,
@@ -1474,7 +1500,7 @@ const navBtnStyle = (bg: string): React.CSSProperties => ({
   transition: 'transform 0.15s ease, box-shadow 0.15s ease',
 })
 
-const inputStyle: React.CSSProperties = {
+const inputStyle: CSSProperties = {
   width: '100%',
   padding: '11px 14px',
   border: '1px solid #DAD6C8',
@@ -1486,7 +1512,7 @@ const inputStyle: React.CSSProperties = {
   outline: 'none',
 }
 
-const stepLabelStyle: React.CSSProperties = {
+const stepLabelStyle: CSSProperties = {
   fontFamily: '"IBM Plex Mono", monospace',
   fontSize: '10px',
   fontWeight: 700,
@@ -1494,7 +1520,7 @@ const stepLabelStyle: React.CSSProperties = {
   letterSpacing: '0.8px',
 }
 
-const stepperBtnStyle: React.CSSProperties = {
+const stepperBtnStyle: CSSProperties = {
   width: '38px',
   height: '38px',
   border: 'none',
@@ -1505,7 +1531,7 @@ const stepperBtnStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-const submitBtnStyle = (T: Pal): React.CSSProperties => ({
+const submitBtnStyle = (T: Pal): CSSProperties => ({
   padding: '12px 16px',
   border: `2px solid ${T.ink}`,
   borderRadius: '12px',
@@ -1518,7 +1544,7 @@ const submitBtnStyle = (T: Pal): React.CSSProperties => ({
   whiteSpace: 'nowrap',
 })
 
-const phonePillStyle = (T: Pal): React.CSSProperties => ({
+const phonePillStyle = (T: Pal): CSSProperties => ({
   fontFamily: '"IBM Plex Mono", monospace',
   fontSize: '11px',
   fontWeight: 600,
