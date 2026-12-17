@@ -1,30 +1,43 @@
-import type { Metadata } from 'next'
-import { getActiveEvent } from '@/lib/db'
-import HomeClient from './home-client'
+import HomeClient, { type EventConfig } from './home-client'
+import { getActiveEvent, eventTiers } from '../lib/db'
 
-// SSR on every request so the metadata (share previews on WhatsApp/Instagram)
-// always reflects the current event in the database — no redeploy needed.
-export const dynamic = 'force-dynamic'
+// ISR: rebuild the HTML at most once per 60 seconds.
+export const revalidate = 60
 
-export async function generateMetadata(): Promise<Metadata> {
+export default async function Page() {
+  let initialEvent: EventConfig | null = null
+
   try {
-    const e = await getActiveEvent()
-    if (e) {
-      return {
-        title: `${e.title} — CSN Signature Events | ${e.venue}`,
-        description: `${e.title} — ${e.date}, ${e.time} at ${e.venue}. ${e.description} Book online: UPI-verified payment, passes on WhatsApp.`,
+    const event = await getActiveEvent()
+    if (event) {
+      initialEvent = {
+        title: event.title,
+        date: event.date,
+        time: event.time,
+        venue: event.venue,
+        description: event.description,
+        phone1: event.phone1,
+        phone2: event.phone2,
+        posterUrl: event.posterUrl,
+        posters: event.posters,
+        tiers: eventTiers(event),
+        upiId: event.upiId,
+        upiPayeeName: event.upiPayeeName,
+        badgeText: event.badgeText,
+        coverNote: event.coverNote,
+        brandLine: event.brandLine,
+        footerLine: event.footerLine,
+        disclaimer: event.disclaimer,
+        footnote: event.footnote,
+        instagramUrl: event.instagramUrl,
+        theme: event.theme,
       }
     }
+    // If event is null → initialEvent stays null → HomeClient shows "House Closed".
   } catch {
-    // DB not configured (local dev without keys) — fall through to generic.
+    // DB unreachable — treat as no active event (safer than showing stale data).
+    initialEvent = null
   }
-  return {
-    title: 'CSN Signature Events — Book Passes',
-    description:
-      'Book passes for the next CSN Signature Events night. UPI-verified booking, passes delivered on WhatsApp.',
-  }
-}
 
-export default function Page() {
-  return <HomeClient />
+  return <HomeClient initialEvent={initialEvent} />
 }
