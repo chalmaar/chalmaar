@@ -1,30 +1,31 @@
 import { NextResponse } from 'next/server'
-import { getActiveEventPublic, getEventPublicBySlug } from '@/lib/event-config'
+import { getActiveEvent, SupabaseNotConfiguredError } from '@/lib/db'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export async function GET(req: Request) {
+/**
+ * GET /api/event
+ * Returns the ACTIVE event (title, date, venue, prices, UPI ID, poster URL,
+ * posters array) or { ok: true, event: null } when no event is live.
+ *
+ * SECURITY: prices + UPI ID come from the server's own event row. The client
+ * can never influence them, and /api/book recomputes the amount server-side.
+ */
+export async function GET() {
   try {
-    const url = new URL(req.url)
-    const slug = url.searchParams.get('slug')
-
-    const event = slug
-      ? await getEventPublicBySlug(slug)
-      : await getActiveEventPublic()
-
-    if (!event) {
-      return NextResponse.json(
-        { ok: false, error: 'NO_ACTIVE_EVENT' },
-        { status: 404 }
-      )
-    }
-
+    const event = await getActiveEvent()
     return NextResponse.json({ ok: true, event })
   } catch (err) {
+    if (err instanceof SupabaseNotConfiguredError) {
+      return NextResponse.json(
+        { ok: false, error: 'SUPABASE_NOT_CONFIGURED', event: null },
+        { status: 503 }
+      )
+    }
     console.error('[/api/event] error:', err)
     return NextResponse.json(
-      { ok: false, error: 'SERVER_ERROR' },
+      { ok: false, error: 'SERVER_ERROR', event: null },
       { status: 500 }
     )
   }
