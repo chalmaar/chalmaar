@@ -29,6 +29,7 @@ interface EventConfig {
   phone1: string
   phone2?: string | null
   posterUrl: string
+  posters?: { src: string; alt: string }[]
   tiers: Tier[]
   upiId: string
   upiPayeeName: string
@@ -55,6 +56,7 @@ const FALLBACK_CONFIG: EventConfig = {
   phone1: '9923973380',
   phone2: '8180044118',
   posterUrl: '/boiler-room-poster.jpg',
+  posters: [],
   tiers: [
     { name: 'Male Pass', price: 2000, kind: 'entry' },
     { name: 'Couple Pass', price: 2500, kind: 'entry' },
@@ -97,6 +99,22 @@ export default function HomeClient() {
   const [EVENT, setEVENT] = useState<EventConfig>(FALLBACK_CONFIG)
   const [eventClosed, setEventClosed] = useState(false)
 
+  // ─── Poster carousel state ─────────────────────────────────────────────
+  // Uses event.posters array (from Supabase jsonb column), falls back to single
+  // posterUrl if the array is empty (backwards-compat for events without posters).
+  const POSTERS =
+    EVENT.posters && EVENT.posters.length > 0
+      ? EVENT.posters
+      : EVENT.posterUrl
+        ? [{ src: EVENT.posterUrl, alt: `${EVENT.title} poster` }]
+        : []
+  const [posterIdx, setPosterIdx] = useState(0)
+  useEffect(() => {
+    if (POSTERS.length <= 1) return
+    const t = setInterval(() => setPosterIdx((i) => (i + 1) % POSTERS.length), 4500)
+    return () => clearInterval(t)
+  }, [POSTERS.length])
+
   useEffect(() => {
     const update = () => {
       setIsDesktop(window.innerWidth >= 1024)
@@ -122,6 +140,7 @@ export default function HomeClient() {
             phone1: e.phone1,
             phone2: e.phone2,
             posterUrl: e.posterUrl || '',
+            posters: e.posters || [],
             tiers:
               Array.isArray(e.tiers) && e.tiers.length > 0
                 ? e.tiers
@@ -403,29 +422,140 @@ export default function HomeClient() {
           minHeight: 0,
           overflow: isDesktop ? 'auto' : 'visible',
         }}>
-          {/* Event poster — poster_url from the event row (Supabase Storage) */}
-          {EVENT.posterUrl && (
-            <div style={{
-              border: `1px solid ${hexAlpha(T.cream, 0.15)}`,
-              borderRadius: '24px',
-              boxShadow: '0 16px 32px -8px rgba(0, 0, 0, 0.4)',
-              background: T.panel,
-              padding: '10px',
-              display: 'flex',
-              justifyContent: 'center',
-            }}>
-              <img
-                src={EVENT.posterUrl}
-                alt={`${EVENT.title} poster`}
-                style={{
-                  maxWidth: '100%',
-                  maxHeight: isDesktop ? '520px' : '420px',
-                  width: 'auto',
-                  objectFit: 'contain',
-                  borderRadius: '16px',
-                  display: 'block',
-                }}
-              />
+          {/* Event poster carousel — uses event.posters array, falls back to single posterUrl */}
+          {POSTERS.length > 0 && (
+            <div
+              style={{
+                position: 'relative',
+                border: `1px solid ${hexAlpha(T.cream, 0.15)}`,
+                borderRadius: '24px',
+                boxShadow: '0 16px 32px -8px rgba(0, 0, 0, 0.4)',
+                background: T.panel,
+                padding: '10px',
+                display: 'flex',
+                justifyContent: 'center',
+                overflow: 'hidden',
+              }}
+            >
+              {POSTERS.map((p, i) => (
+                <img
+                  key={i}
+                  src={p.src}
+                  alt={p.alt}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: isDesktop ? '520px' : '420px',
+                    width: 'auto',
+                    objectFit: 'contain',
+                    borderRadius: '16px',
+                    display: i === posterIdx ? 'block' : 'none',
+                  }}
+                />
+              ))}
+
+              {/* Left/right nav arrows (only if more than 1 poster) */}
+              {POSTERS.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPosterIdx((i) => (i - 1 + POSTERS.length) % POSTERS.length)
+                    }
+                    style={{
+                      position: 'absolute',
+                      left: '14px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '999px',
+                      background: 'rgba(0,0,0,0.55)',
+                      color: T.cream,
+                      border: 'none',
+                      fontSize: '20px',
+                      cursor: 'pointer',
+                      padding: 0,
+                      lineHeight: 1,
+                    }}
+                    aria-label="Previous poster"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPosterIdx((i) => (i + 1) % POSTERS.length)}
+                    style={{
+                      position: 'absolute',
+                      right: '14px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '999px',
+                      background: 'rgba(0,0,0,0.55)',
+                      color: T.cream,
+                      border: 'none',
+                      fontSize: '20px',
+                      cursor: 'pointer',
+                      padding: 0,
+                      lineHeight: 1,
+                    }}
+                    aria-label="Next poster"
+                  >
+                    ›
+                  </button>
+
+                  {/* Dot indicators */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      bottom: '18px',
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      display: 'flex',
+                      gap: '6px',
+                      alignItems: 'center',
+                      background: 'rgba(0,0,0,0.5)',
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                    }}
+                  >
+                    {POSTERS.map((_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setPosterIdx(i)}
+                        style={{
+                          width: '7px',
+                          height: '7px',
+                          borderRadius: '999px',
+                          background:
+                            i === posterIdx ? T.gold : hexAlpha(T.cream, 0.4),
+                          border: 'none',
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                        aria-label={`Poster ${i + 1}`}
+                      />
+                    ))}
+                  </div>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '14px',
+                      right: '14px',
+                      fontFamily: '"IBM Plex Mono", monospace',
+                      fontSize: '11px',
+                      color: T.cream,
+                      background: 'rgba(0,0,0,0.55)',
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                    }}
+                  >
+                    {posterIdx + 1} / {POSTERS.length}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
