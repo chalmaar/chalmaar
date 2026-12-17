@@ -10,16 +10,6 @@
  *  ENV VARS (see .env.example):
  *    NEXT_PUBLIC_SUPABASE_URL
  *    SUPABASE_SERVICE_ROLE_KEY   — server-only, bypasses RLS
- *
- *  NOTE ON getActiveEvent vs getLatestEvent (bug fix):
- *    getActiveEvent()  — only finds events where active=true. Used by the
- *                        public site and booking flow.
- *    getLatestEvent()  — finds the most recent event REGARDLESS of active
- *                        status. Used by /eventopen so the admin can reopen
- *                        an event after /eventclose set active=false.
- *                        (Previously /eventopen used getActiveEvent() and
- *                        could never find the closed event it needed to
- *                        reopen — that was the bug.)
  * ════════════════════════════════════════════════════════════════════════════
  */
 
@@ -114,7 +104,7 @@ interface EventRow {
   phone1: string
   phone2: string | null
   poster_url: string
-  posters?: { src: string; alt: string }[] | null
+  posters?: unknown
   prices: Record<string, number>
   tiers?: TierDef[] | null
   theme?: EventTheme | null
@@ -131,7 +121,39 @@ interface EventRow {
   created_at: string
 }
 
+/** Safely turn any JSONB shape into [{ src, alt }] */
+function normalizePosters(raw: unknown): { src: string; alt: string }[] {
+  if (!raw) return []
+  let arr: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      arr = JSON.parse(raw)
+    } catch {
+      return []
+    }
+  }
+  if (!Array.isArray(arr)) return []
+
+  const out: { src: string; alt: string }[] = []
+  for (const item of arr) {
+    if (typeof item === 'string') {
+      const src = item.trim()
+      if (src) out.push({ src, alt: 'Event poster' })
+    } else if (item && typeof item === 'object') {
+      const obj = item as Record<string, unknown>
+      const src = (obj.src || obj.url || obj.posterUrl || obj.image || '') as string
+      const alt = (obj.alt || obj.title || 'Event poster') as string
+      if (typeof src === 'string' && src.trim()) {
+        out.push({ src: src.trim(), alt: String(alt || 'Event poster') })
+      }
+    }
+  }
+  return out
+}
+
 function rowToEvent(r: EventRow): Event {
+  const posters = normalizePosters(r.posters)
+  const posterUrl = r.poster_url || ''
   return {
     id: r.id,
     slug: r.slug,
@@ -142,8 +164,13 @@ function rowToEvent(r: EventRow): Event {
     description: r.description,
     phone1: r.phone1,
     phone2: r.phone2 ?? null,
-    posterUrl: r.poster_url,
-    posters: r.posters ?? [],
+    posterUrl,
+    posters:
+      posters.length > 0
+        ? posters
+        : posterUrl
+          ? [{ src: posterUrl, alt: `${r.title} poster` }]
+          : [],
     prices: r.prices || {},
     tiers: r.tiers ?? null,
     theme: r.theme ?? null,
@@ -162,9 +189,112 @@ function rowToEvent(r: EventRow): Event {
 }
 
 /**
+ * Rewrite Supabase Storage poster URLs to signed URLs using the service role.
+ * Works for both private and public buckets and tries the `posters` bucket as
+ * a fallback if the original bucket cannot sign (e.g. bucket name mismatch).
+ */
+async function signEventPosters(event: Event): Promise<Event> {
+  try {
+    const db = getSupabaseAdmin()
+    const posterList = Array.isArray(event.posters) ? event.posters : []
+    const posterUrl = event.posterUrl || ''
+
+    const urlsToSign = new Set<string>()
+    posterList.forEach((p) => {
+      if (p?.src) urlsToSign.add(p.src)
+    })
+    if (posterUrl) urlsToSign.add(posterUrl)
+    if (urlsToSign.size === 0) return event
+
+    const parsed: { original: string; bucket: string; path: string }[] = []
+    for (const src of urlsToSign) {
+      const cleanSrc = src.split('?')[0]
+      const m = cleanSrc.match(
+        /\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/(.+)$/
+      )
+      if (!m) continue
+      const bucket = m[1]
+      let path = m[2]
+      try {
+        path = decodeURIComponent(path)
+      } catch {
+        /* keep encoded */
+      }
+      path = path.replace(/^\/+/, '')
+      parsed.push({ original: src, bucket, path })
+    }
+    if (parsed.length === 0) return event
+
+    const byBucket = new Map<string, { original: string; path: string }[]>()
+    for (const item of parsed) {
+      const arr = byBucket.get(item.bucket) || []
+      arr.push({ original: item.original, path: item.path })
+      byBucket.set(item.bucket, arr)
+    }
+
+    const signedMap = new Map<string, string>()
+    const EXPIRES = 60 * 60 * 24 * 30 // 30 days
+
+    for (const [bucket, items] of byBucket.entries()) {
+      const paths = Array.from(new Set(items.map((i) => i.path)))
+      const signedPaths = new Map<string, string>()
+
+      const { data, error } = await db.storage
+        .from(bucket)
+        .createSignedUrls(paths, EXPIRES)
+
+      if (!error && data) {
+        for (const d of data) {
+          if (d.path && d.signedUrl) signedPaths.set(d.path, d.signedUrl)
+        }
+      }
+
+      // Fallback: try the "posters" bucket if signing failed / returned nothing
+      if (signedPaths.size === 0 && bucket !== 'posters') {
+        const fallbackRes = await db.storage
+          .from('posters')
+          .createSignedUrls(paths, EXPIRES)
+        if (!fallbackRes.error && fallbackRes.data) {
+          for (const d of fallbackRes.data) {
+            if (d.path && d.signedUrl) signedPaths.set(d.path, d.signedUrl)
+          }
+        }
+      }
+
+      for (const item of items) {
+        const signed = signedPaths.get(item.path)
+        if (signed) signedMap.set(item.original, signed)
+      }
+    }
+
+    const signedPosters = posterList.map((p) => ({
+      ...p,
+      src: signedMap.get(p.src) || p.src,
+    }))
+    const signedPosterUrl = posterUrl
+      ? signedMap.get(posterUrl) || posterUrl
+      : ''
+
+    const finalPosters =
+      signedPosters.length > 0
+        ? signedPosters
+        : signedPosterUrl
+          ? [{ src: signedPosterUrl, alt: `${event.title} poster` }]
+          : []
+
+    return {
+      ...event,
+      posterUrl: signedPosterUrl || finalPosters[0]?.src || '',
+      posters: finalPosters,
+    }
+  } catch {
+    return event
+  }
+}
+
+/**
  * Ordered sellable tiers: the `tiers` jsonb column when present, otherwise
- * derived from the legacy `prices` map (kind='entry'). Keeps old event rows
- * working without a migration.
+ * derived from the legacy `prices` map (kind='entry').
  */
 export function eventTiers(event: Event): TierDef[] {
   if (event.tiers && event.tiers.length > 0) return event.tiers
@@ -211,11 +341,10 @@ interface BookingRow {
   events?: { title: string } | { title: string }[] | null
 }
 
-const BOOKING_SELECT = 'id, event_id, name, phone, pass_tier, quantity, expected_amount, utr, status, pass_issued_at, checked_in, checked_in_at, created_at, events(title)'
+const BOOKING_SELECT =
+  'id, event_id, name, phone, pass_tier, quantity, expected_amount, utr, status, pass_issued_at, checked_in, checked_in_at, created_at, events(title)'
 
 function rowToBooking(r: BookingRow): Booking {
-  // supabase-js returns the FK join either as an object or a 1-element array
-  // depending on the query shape — handle both.
   const ev = r.events
   const eventTitle = Array.isArray(ev) ? ev[0]?.title ?? '' : ev?.title ?? ''
   return {
@@ -237,10 +366,6 @@ function rowToBooking(r: BookingRow): Booking {
 }
 
 // ─── Events ─────────────────────────────────────────────────────────────────
-/**
- * The event the public site should show: the most recent event with
- * active=true. Returns null when no event is live (site shows "closed").
- */
 export async function getActiveEvent(): Promise<Event | null> {
   const db = getSupabaseAdmin()
   const { data, error } = await db
@@ -251,14 +376,9 @@ export async function getActiveEvent(): Promise<Event | null> {
     .limit(1)
     .maybeSingle()
   if (error) throw new Error(`Supabase: ${error.message}`)
-  return data ? rowToEvent(data as EventRow) : null
+  return data ? await signEventPosters(rowToEvent(data as EventRow)) : null
 }
 
-/**
- * Look up an event by its id. Used for pass generation — a pass belongs to
- * the event the booking was made against, so it still works even after that
- * event was closed (/eventclose) or a newer event went live.
- */
 export async function getEventById(eventId: string): Promise<Event | null> {
   const db = getSupabaseAdmin()
   const { data, error } = await db
@@ -267,14 +387,9 @@ export async function getEventById(eventId: string): Promise<Event | null> {
     .eq('id', eventId)
     .maybeSingle()
   if (error) throw new Error(`Supabase: ${error.message}`)
-  return data ? rowToEvent(data as EventRow) : null
+  return data ? await signEventPosters(rowToEvent(data as EventRow)) : null
 }
 
-/**
- * The most recent event, regardless of `active` status. This is what
- * /eventopen needs: after /eventclose sets active=false, getActiveEvent()
- * returns null — so reopening must look past the active flag.
- */
 export async function getLatestEvent(): Promise<Event | null> {
   const db = getSupabaseAdmin()
   const { data, error } = await db
@@ -284,7 +399,7 @@ export async function getLatestEvent(): Promise<Event | null> {
     .limit(1)
     .maybeSingle()
   if (error) throw new Error(`Supabase: ${error.message}`)
-  return data ? rowToEvent(data as EventRow) : null
+  return data ? await signEventPosters(rowToEvent(data as EventRow)) : null
 }
 
 export async function setEventActive(
@@ -314,10 +429,6 @@ export interface NewBookingInput {
   utr: string
 }
 
-/**
- * Insert a booking (status=PENDING). The DB-level UNIQUE constraint on utr
- * is the replay protection — a duplicate UTR maps to UtrAlreadyUsedError.
- */
 export async function createBooking(input: NewBookingInput): Promise<Booking> {
   const db = getSupabaseAdmin()
   const id = generateBookingId()
@@ -356,7 +467,6 @@ export async function getBookingById(id: string): Promise<Booking | null> {
   return data ? rowToBooking(data as unknown as BookingRow) : null
 }
 
-/** All bookings, newest first. */
 export async function getAllBookings(): Promise<Booking[]> {
   const db = getSupabaseAdmin()
   const { data, error } = await db
@@ -377,7 +487,6 @@ export async function updateBookingStatus(
   if (error) throw new Error(`Supabase: ${error.message}`)
 }
 
-/** Mark a pass as (re)issued — used by Approve and /regenerate. */
 export async function markPassIssued(id: string): Promise<void> {
   const db = getSupabaseAdmin()
   const { error } = await db
@@ -397,11 +506,6 @@ export async function checkInBooking(id: string): Promise<void> {
 }
 
 // ─── Server-side price lookup ───────────────────────────────────────────────
-/**
- * Recompute expectedAmount from the ACTIVE event's own tier list.
- * NEVER trust a client-sent amount — /api/book calls this instead.
- * Returns null when the tier is unknown or quantity is out of range.
- */
 export async function computeExpectedAmount(
   tier: string,
   quantity: number
